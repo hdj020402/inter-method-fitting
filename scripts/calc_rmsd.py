@@ -11,7 +11,9 @@ import pandas as pd
 from pathlib import Path
 from collections import defaultdict
 from rdkit.Chem import rdMolAlign
-from mol_conversion import MemoryConverter
+from tqdm import tqdm
+from mol_conversion import MemoryConverter, set_log_level
+set_log_level("none")
 from config_loader import apply_logging_config, init_logging, log_header, load_config
 
 
@@ -49,11 +51,9 @@ def main():
 
     result = defaultdict(list)
     n = len(common_inchis)
-    for i, inchi in enumerate(common_inchis):
+    for inchi in tqdm(common_inchis):
         m1_rows = m1_db[m1_db[m1["inchi_col"]] == inchi]
         m2_rows = m2_db[m2_db[m2["inchi_col"]] == inchi]
-        log.debug("%d/%d  InChI: %s  (%d x %d conformers)",
-                  i + 1, n, inchi, len(m1_rows), len(m2_rows))
 
         try:
             for _, r1 in m1_rows.iterrows():
