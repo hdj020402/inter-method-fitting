@@ -23,26 +23,31 @@ def main():
     cfg = load_config(args.config)
     apply_logging_config(cfg)
     thresholds = cfg["fitting"]["thresholds"]
-    dir_prefix = f"{cfg['databases']['method1']['name']}_to_{cfg['databases']['method2']['name']}"
+    m1_name = cfg["databases"]["method1"]["name"]
+    m2_name = cfg["databases"]["method2"]["name"]
+    directions = [f"{m1_name}_to_{m2_name}", f"{m2_name}_to_{m1_name}"]
     methods = ["atom", "atom_gcn0"]
 
-    log.info("%-12s %-12s %-12s %-12s %-12s %-12s",
-             "method", "threshold", "n_samples", "MAE", "RMSE", "R2")
-    log.info("-" * 72)
+    headers = f"{'method':<12} {'threshold':<12} {'n_samples':<12} {'MAE':<12} {'RMSE':<12} {'R2':<12}"
 
-    for method in methods:
-        for thr in thresholds:
-            tag = f"rmsd_lt_{thr}".replace(".", "p")
-            path = Path(dir_prefix) / method / tag / "fitting.json"
-            if not path.exists():
-                continue
-            with open(path) as f:
-                data = json.load(f)
-            n_samples = data["n_samples"]
-            metrics = data["metrics"]
-            log.info("%-12s %-12s %-12s %-12.6f %-12.6f %-12.6f",
-                     method, str(thr), str(n_samples),
-                     metrics["MAE"], metrics["RMSE"], metrics["R2"])
+    for direction in directions:
+        log.info("")
+        log.info("=== %s ===", direction)
+        log.info(headers)
+        log.info("-" * 72)
+        for method in methods:
+            for thr in thresholds:
+                tag = f"rmsd_lt_{thr}".replace(".", "p")
+                path = Path(direction) / method / tag / "fitting.json"
+                if not path.exists():
+                    continue
+                with open(path) as f:
+                    data = json.load(f)
+                n_samples = data["n_samples"]
+                metrics = data["metrics"]
+                log.info("%-12s %-12s %-12s %-12.6f %-12.6f %-12.6f",
+                         method, str(thr), str(n_samples),
+                         metrics["MAE"], metrics["RMSE"], metrics["R2"])
 
 
 if __name__ == "__main__":
