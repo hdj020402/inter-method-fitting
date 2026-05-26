@@ -20,7 +20,7 @@ import pandas as pd
 from rdkit.Chem import rdMolAlign
 from gjftools import gjfdata
 from mol_conversion import MemoryConverter
-from config_loader import load_config
+from config_loader import init_logging, log_header, load_config
 
 
 def log_to_xyz(log_file: str, xyz_file: str):
@@ -49,6 +49,9 @@ def main():
     parser.add_argument("--candidates", default="supplement/candidates.json")
     args = parser.parse_args()
 
+    log = init_logging()
+    log_header(log, "8", args.config)
+
     cfg = load_config(args.config)
     m1 = cfg["databases"]["method1"]
     m1_target = cfg["fitting"]["target_columns"]["method1_target"]
@@ -60,7 +63,7 @@ def main():
         candidates = json.load(f)
 
     candidate_indices = candidates["indices"]
-    print(f"Candidate indices count: {len(candidate_indices)}")
+    log.info("Candidate indices count: %d", len(candidate_indices))
 
     xyz_src_dir = Path(m1["structure_root"]) / "xyz"
     outputs_dir = Path(args.outputs_dir)
@@ -77,10 +80,10 @@ def main():
         log_path = outputs_dir / f"fd2024_{fdqc_index:012d}.log"
 
         if not log_path.exists():
-            print(f"  Skip fdqc_index={fdqc_index}: log file not found at {log_path}")
+            log.warning("  Skip fdqc_index=%d: log file not found at %s", fdqc_index, log_path)
             continue
         if not orig_xyz_path.exists():
-            print(f"  Skip fdqc_index={fdqc_index}: original XYZ not found at {orig_xyz_path}")
+            log.warning("  Skip fdqc_index=%d: original XYZ not found at %s", fdqc_index, orig_xyz_path)
             continue
 
         try:
@@ -97,7 +100,7 @@ def main():
             opt_energy = parse_scf_energy(str(log_path))
 
         except Exception as e:
-            print(f"  Error fdqc_index={fdqc_index}: {e}")
+            log.error("  fdqc_index=%d: %s", fdqc_index, e)
             continue
         finally:
             Path(tmp_xyz).unlink(missing_ok=True)
@@ -113,16 +116,17 @@ def main():
             "E_target": opt_energy,
         })
         status = "PASS" if rmsd < args.threshold else "FAIL"
-        print(f"  fdqc_index={fdqc_index}  rmsd={rmsd:.6f}  E_target={opt_energy}  {status}")
+        log.info("  fdqc_index=%d  rmsd=%.6f  E_target=%s  %s",
+                 fdqc_index, rmsd, opt_energy, status)
 
     df = pd.DataFrame(results)
     n_pass = int((df["rmsd_opt"] < args.threshold).sum())
-    print(f"Passed threshold {args.threshold}: {n_pass} / {len(df)}")
+    log.info("Passed threshold %s: %d / %d", args.threshold, n_pass, len(df))
 
     out_path = Path("supplement/filter_result.parquet")
     out_path.parent.mkdir(parents=True, exist_ok=True)
     df.to_parquet(out_path)
-    print(f"Saved to {out_path}")
+    log.info("Saved to %s", out_path)
 
 
 if __name__ == "__main__":

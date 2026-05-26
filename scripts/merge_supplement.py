@@ -18,7 +18,7 @@ from tqdm import tqdm
 
 from mol_conversion import GCNEncoder
 from mlr import ParquetWriter
-from config_loader import load_config, load_gcn0_features
+from config_loader import init_logging, log_header, load_config, load_gcn0_features
 
 
 def count_atoms(inchi: str) -> dict[str, int]:
@@ -47,6 +47,9 @@ def main():
     parser.add_argument("--gcn0-features", default=None)
     args = parser.parse_args()
 
+    log = init_logging()
+    log_header(log, "9", args.config)
+
     cfg = load_config(args.config)
     tc = cfg["fitting"]["target_columns"]
     feat = load_gcn0_features(args.gcn0_features)
@@ -61,36 +64,36 @@ def main():
 
     # 1. Read filter result, keep only passing structures
     filter_df = pd.read_parquet(args.filter_result)
-    print(f"Total candidates in filter result: {len(filter_df)}")
+    log.info("Total candidates in filter result: %d", len(filter_df))
 
     mask = filter_df["rmsd_opt"] < args.threshold
     supp_df = filter_df.loc[mask].reset_index(drop=True)
-    print(f"Passed RMSD < {args.threshold}: {len(supp_df)}")
+    log.info("Passed RMSD < %s: %d", args.threshold, len(supp_df))
 
     if len(supp_df) == 0:
-        print("No structures passed the RMSD threshold. Nothing to merge.")
+        log.warning("No structures passed the RMSD threshold. Nothing to merge.")
         return
 
     if args.supp_target_col not in supp_df.columns:
-        print(f"Error: column '{args.supp_target_col}' not found. "
-              f"Available: {list(supp_df.columns)}")
+        log.error("Column '%s' not found. Available: %s",
+                   args.supp_target_col, list(supp_df.columns))
         return
     if m1_target not in supp_df.columns:
-        print(f"Error: column '{m1_target}' not found. "
-              f"Available: {list(supp_df.columns)}")
+        log.error("Column '%s' not found. Available: %s",
+                   m1_target, list(supp_df.columns))
         return
 
     # 2. Determine target column structure from existing or fallback
     if Path("target.parquet").exists():
         existing_target = pd.read_parquet("target.parquet")
         target_columns = list(existing_target.columns)
-        print(f"Existing target columns: {target_columns}")
+        log.info("Existing target columns: %s", target_columns)
     else:
         target_columns = [
             "inchi", "fdqc_index", "rmsd",
             m1_target, m2_target,
         ]
-        print(f"No existing target.parquet, using fallback columns: {target_columns}")
+        log.info("No existing target.parquet, using fallback columns: %s", target_columns)
 
     # 3. Build features and targets
     feature_columns = atom_list + gcn0_list
@@ -138,12 +141,12 @@ def main():
                     target_row[col] = None
             t_writer.append(target_row)
 
-    print(f"Saved supplement/feature_supp.parquet")
-    print(f"Saved supplement/target_supp.parquet")
+    log.info("Saved supplement/feature_supp.parquet")
+    log.info("Saved supplement/target_supp.parquet")
 
     # 4. Merge with existing data
     if args.no_merge:
-        print("Skipping merge (--no-merge).")
+        log.info("Skipping merge (--no-merge).")
         return
 
     for basename in ["feature", "target"]:
@@ -155,12 +158,14 @@ def main():
             supp = pd.read_parquet(supp_path)
             merged = pd.concat([existing, supp], ignore_index=True)
             merged.to_parquet(existing_path)
-            print(f"Merged {basename}.parquet: {len(existing)} + {len(supp)} = {len(merged)}")
+            log.info("Merged %s.parquet: %d + %d = %d",
+                     basename, len(existing), len(supp), len(merged))
         else:
             shutil.copy2(str(supp_path), str(existing_path))
-            print(f"Created {basename}.parquet from supplement ({len(supp_df)} rows)")
+            log.info("Created %s.parquet from supplement (%d rows)",
+                     basename, len(supp_df))
 
-    print("Done.")
+    log.info("Done.")
 
 
 if __name__ == "__main__":

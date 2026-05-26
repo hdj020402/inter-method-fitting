@@ -9,7 +9,7 @@ Usage:
 import argparse
 import json
 from pathlib import Path
-from config_loader import load_config
+from config_loader import init_logging, log_header, load_config
 
 
 def main():
@@ -17,13 +17,17 @@ def main():
     parser.add_argument("--config", required=True)
     args = parser.parse_args()
 
+    log = init_logging()
+    log_header(log, "4/11", args.config)
+
     cfg = load_config(args.config)
     thresholds = cfg["fitting"]["thresholds"]
     dir_prefix = f"{cfg['databases']['method1']['name']}_to_{cfg['databases']['method2']['name']}"
     methods = ["atom", "atom_gcn0"]
 
-    print(f"{'method':<12} {'threshold':<12} {'n_samples':<12} {'MAE':<12} {'RMSE':<12} {'R2':<12}")
-    print("-" * 72)
+    log.info("%-12s %-12s %-12s %-12s %-12s %-12s",
+             "method", "threshold", "n_samples", "MAE", "RMSE", "R2")
+    log.info("-" * 72)
 
     for method in methods:
         for thr in thresholds:
@@ -35,8 +39,9 @@ def main():
                 data = json.load(f)
             n_samples = data["n_samples"]
             metrics = data["metrics"]
-            print(f"{method:<12} {thr:<12} {n_samples:<12} "
-                  f"{metrics['MAE']:<12.6f} {metrics['RMSE']:<12.6f} {metrics['R2']:<12.6f}")
+            log.info("%-12s %-12s %-12s %-12.6f %-12.6f %-12.6f",
+                     method, str(thr), str(n_samples),
+                     metrics["MAE"], metrics["RMSE"], metrics["R2"])
 
 
 if __name__ == "__main__":

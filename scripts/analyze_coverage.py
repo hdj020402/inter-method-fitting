@@ -12,7 +12,7 @@ import argparse
 import json
 import os
 import pandas as pd
-from config_loader import load_config, load_gcn0_features
+from config_loader import init_logging, log_header, load_config, load_gcn0_features
 
 
 def main():
@@ -21,6 +21,9 @@ def main():
     parser.add_argument("--threshold", type=float, default=None)
     parser.add_argument("--min-count", type=int, default=None)
     args = parser.parse_args()
+
+    log = init_logging()
+    log_header(log, "5", args.config)
 
     cfg = load_config(args.config)
     feat = load_gcn0_features()
@@ -37,15 +40,14 @@ def main():
     mask = target["rmsd"] < args.threshold
     feature_filtered = feature.loc[mask]
     n_samples = int(mask.sum())
-    print(f"Threshold: {args.threshold}, samples: {n_samples}")
-    print()
+    log.info("Threshold: %s, samples: %d", args.threshold, n_samples)
 
     counts = {}
     for g in gcn0_list:
         counts[g] = int((feature_filtered[g] > 0).sum())
 
-    print(f"{'GCN0':<8} {'molecules':>10} {'status'}")
-    print("-" * 35)
+    log.info("%-8s %10s %s", "GCN0", "molecules", "status")
+    log.info("-" * 35)
     missing = []
     low_freq = []
     for g in gcn0_list:
@@ -58,19 +60,17 @@ def main():
             low_freq.append(g)
         else:
             status = ""
-        print(f"{g:<8} {c:>10} {status}")
+        log.info("%-8s %10d %s", g, c, status)
 
-    print()
-    print(f"Missing ({len(missing)}): {missing}")
-    print(f"Low frequency < {args.min_count} ({len(low_freq)}): {low_freq}")
+    log.info("Missing (%d): %s", len(missing), missing)
+    log.info("Low frequency < %d (%d): %s", args.min_count, len(low_freq), low_freq)
 
     supplement_missing = missing
     supplement_low = [g for g in low_freq if g not in singletons]
-    print()
-    print("=== Supplement suggestions ===")
-    print(f"Must supplement (missing): {supplement_missing}")
-    print(f"Should supplement (low freq, excluding singletons): {supplement_low}")
-    print(f"(Singletons: {sorted(singletons)})")
+    log.info("=== Supplement suggestions ===")
+    log.info("Must supplement (missing): %s", supplement_missing)
+    log.info("Should supplement (low freq, excluding singletons): %s", supplement_low)
+    log.info("(Singletons: %s)", sorted(singletons))
 
     os.makedirs("supplement", exist_ok=True)
     output = {
@@ -86,7 +86,7 @@ def main():
     output_path = os.path.join("supplement", "coverage.json")
     with open(output_path, "w") as f:
         json.dump(output, f, indent=2)
-    print(f"\nSaved to {output_path}")
+    log.info("Saved to %s", output_path)
 
 
 if __name__ == "__main__":

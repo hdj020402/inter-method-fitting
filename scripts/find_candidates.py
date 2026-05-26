@@ -15,7 +15,7 @@ import json
 from pathlib import Path
 
 from gjftools import gjfdata
-from config_loader import load_config, load_gcn0_features
+from config_loader import init_logging, log_header, load_config, load_gcn0_features
 
 
 def xyz_to_gjf(xyz_file: str, model_file: str, gjf_file: str):
@@ -45,6 +45,9 @@ def main():
     parser.add_argument("--coverage", default="supplement/coverage.json")
     args = parser.parse_args()
 
+    log = init_logging()
+    log_header(log, "6", args.config)
+
     cfg = load_config(args.config)
     feat = load_gcn0_features()
     singletons = set(feat["singletons"])
@@ -57,10 +60,10 @@ def main():
         coverage = json.load(f)
 
     num_per_gcn0 = auto_num_per_gcn0(coverage)
-    print(f"Auto num_per_gcn0 = {num_per_gcn0} (2x min well-covered count)")
+    log.info("Auto num_per_gcn0 = %d (2x min well-covered count)", num_per_gcn0)
 
     target_gcn0s = coverage["supplement_missing"] + coverage["supplement_low"]
-    print(f"Target GCN0s ({len(target_gcn0s)}): {target_gcn0s}")
+    log.info("Target GCN0s (%d): %s", len(target_gcn0s), target_gcn0s)
 
     with open(gcn0_index_path) as f:
         gcn0_index = json.load(f)
@@ -74,7 +77,7 @@ def main():
 
     for gcn0 in target_gcn0s:
         if gcn0 not in gcn0_index:
-            print(f"  Warning: {gcn0} not found in gcn0_index.json")
+            log.warning("  %s not found in gcn0_index.json", gcn0)
             continue
         available = gcn0_index[gcn0]
         selected = available[:num_per_gcn0]
@@ -87,19 +90,20 @@ def main():
                 continue
             xyz_path = xyz_src_dir / f"fd2024_{fdqc_index:012d}.xyz"
             if not xyz_path.exists():
-                print(f"  Warning: XYZ not found: {xyz_path}")
+                log.warning("  XYZ not found: %s", xyz_path)
                 continue
             try:
                 xyz_to_gjf(str(xyz_path), model_file, str(gjf_path))
                 indices.add(fdqc_index)
             except Exception as e:
-                print(f"  Error fdqc_index={fdqc_index}: {e}")
+                log.error("  fdqc_index=%d: %s", fdqc_index, e)
 
         cnt = sum(1 for i in selected if i in indices)
-        print(f"  {gcn0}: {cnt}/{len(selected)} gjf generated "
-              f"({'singleton' if gcn0 in singletons else f'target {num_per_gcn0}'})")
+        log.info("  %s: %d/%d gjf generated (%s)",
+                 gcn0, cnt, len(selected),
+                 "singleton" if gcn0 in singletons else f"target {num_per_gcn0}")
 
-    print(f"Total .gjf files generated: {len(indices)} in {gjf_dst_dir}")
+    log.info("Total .gjf files generated: %d in %s", len(indices), gjf_dst_dir)
 
     out = {
         "num_per_gcn0": num_per_gcn0,
@@ -110,7 +114,7 @@ def main():
     out_path = Path("supplement/candidates.json")
     with open(out_path, "w") as f:
         json.dump(out, f, indent=2)
-    print(f"Saved to {out_path}")
+    log.info("Saved to %s", out_path)
 
 
 if __name__ == "__main__":

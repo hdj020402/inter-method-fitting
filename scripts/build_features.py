@@ -16,7 +16,7 @@ from tqdm import tqdm
 
 from mol_conversion import GCNEncoder
 from mlr import ParquetWriter
-from config_loader import load_config, load_gcn0_features
+from config_loader import init_logging, log_header, load_config, load_gcn0_features
 
 
 def count_atoms(inchi: str) -> dict[str, int]:
@@ -35,6 +35,9 @@ def main():
                         help="Path to gcn0_features.json (default: auto-detect)")
     args = parser.parse_args()
 
+    log = init_logging()
+    log_header(log, "2", args.config)
+
     cfg = load_config(args.config)
     m1 = cfg["databases"]["method1"]
     m2 = cfg["databases"]["method2"]
@@ -48,7 +51,7 @@ def main():
     rmsd_db = rmsd_db.loc[
         rmsd_db.groupby("inchi")["rmsd"].idxmin()
     ].reset_index(drop=True)
-    print(f"Unique InChIs after min-RMSD dedup: {len(rmsd_db)}")
+    log.info("Unique InChIs after min-RMSD dedup: %d", len(rmsd_db))
 
     m1_props = pd.read_parquet(m1["properties"],
                                columns=[m1["index_col"], m1["target_col"]])
@@ -89,8 +92,8 @@ def main():
                 tc["method2_target"]: V2[row[tc["method2_index"]]],
             })
 
-    print(f"Saved feature.parquet ({feature_columns})")
-    print(f"Saved target.parquet ({target_columns})")
+    log.info("Saved feature.parquet (%d columns)", len(feature_columns))
+    log.info("Saved target.parquet (%d columns)", len(target_columns))
 
 
 if __name__ == "__main__":

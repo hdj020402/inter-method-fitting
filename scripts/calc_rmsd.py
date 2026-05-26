@@ -12,7 +12,7 @@ from pathlib import Path
 from collections import defaultdict
 from rdkit.Chem import rdMolAlign
 from mol_conversion import MemoryConverter
-from config_loader import load_config
+from config_loader import init_logging, log_header, load_config
 
 
 def read_structure(xyz_path: str, charge: int):
@@ -24,6 +24,9 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", required=True)
     args = parser.parse_args()
+
+    log = init_logging()
+    log_header(log, "1", args.config)
 
     cfg = load_config(args.config)
     m1 = cfg["databases"]["method1"]
@@ -37,8 +40,8 @@ def main():
     m2_indices = set(m2_db[m2["index_col"]])
 
     common_inchis = sorted(set(m1_db[m1["inchi_col"]]).intersection(set(m2_db[m2["inchi_col"]])))
-    print(f"Found {len(common_inchis)} common InChI strings out of "
-          f"{len(m1_indices)} (method1) x {len(m2_indices)} (method2)")
+    log.info("Found %d common InChI strings out of %d (method1) x %d (method2)",
+             len(common_inchis), len(m1_indices), len(m2_indices))
 
     m1_pattern = str(Path(m1["structure_root"]) / m1["structure_pattern"])
     m2_pattern = str(Path(m2["structure_root"]) / m2["structure_pattern"])
@@ -48,7 +51,8 @@ def main():
     for i, inchi in enumerate(common_inchis):
         m1_rows = m1_db[m1_db[m1["inchi_col"]] == inchi]
         m2_rows = m2_db[m2_db[m2["inchi_col"]] == inchi]
-        print(f"{i+1}/{n}  InChI: {inchi}  ({len(m1_rows)} x {len(m2_rows)} conformers)")
+        log.debug("%d/%d  InChI: %s  (%d x %d conformers)",
+                  i + 1, n, inchi, len(m1_rows), len(m2_rows))
 
         try:
             for _, r1 in m1_rows.iterrows():
@@ -65,11 +69,11 @@ def main():
                     result[tc["method2_index"]].append(m2_idx)
                     result["rmsd"].append(rmsd)
         except Exception as e:
-            print(f"  Error: {e}")
+            log.error("  InChI=%s: %s", inchi, e)
 
     df = pd.DataFrame(result)
     df.to_parquet("rmsd.parquet")
-    print(f"Saved rmsd.parquet ({len(df)} rows)")
+    log.info("Saved rmsd.parquet (%d rows)", len(df))
 
 
 if __name__ == "__main__":

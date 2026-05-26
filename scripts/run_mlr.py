@@ -7,13 +7,14 @@ Usage:
 """
 
 import argparse
+import logging
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
 from mlr import ParquetDataset, MLR, setup_logging
-from config_loader import load_config, load_gcn0_features
+from config_loader import init_logging, log_header, load_config, load_gcn0_features
 
 
 def fitting(cfg, feat, direction: str, target_db: pd.DataFrame):
@@ -57,12 +58,14 @@ def fitting(cfg, feat, direction: str, target_db: pd.DataFrame):
             model.save(str(out_dir / "fitting.json"), extra_info=metrics)
             model.save_predictions(ds, str(out_dir / "prediction.parquet"))
             n = metrics.get("n_samples", "?")
-            print(f"  {out_dir_name}/{method_name}/{tag}  "
-                  f"n={n}  MAE={metrics['MAE']:.6f}  R2={metrics['R2']:.6f}")
+            logging.getLogger("pipeline").info(
+                "  %s/%s/%s  n=%s  MAE=%.6f  RMSE=%.6f  R2=%.6f",
+                out_dir_name, method_name, tag, n,
+                metrics["MAE"], metrics["RMSE"], metrics["R2"])
 
 
 def main():
-    setup_logging("INFO")
+    setup_logging("WARNING")
 
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", required=True)
@@ -70,6 +73,9 @@ def main():
                         default="both")
     parser.add_argument("--gcn0-features", default=None)
     args = parser.parse_args()
+
+    log = init_logging()
+    log_header(log, "3/10", args.config)
 
     cfg = load_config(args.config)
     feat = load_gcn0_features(args.gcn0_features)

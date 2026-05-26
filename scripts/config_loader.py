@@ -1,10 +1,46 @@
 """Load and validate YAML config and GCN0 features JSON."""
 
 import json
+import logging
 import os
+import sys
+import time
 from pathlib import Path
 
 import yaml
+
+PIPELINE_LOG = "pipeline.log"
+
+
+def init_logging() -> logging.Logger:
+    """Configure logging to stderr (real-time) and pipeline.log (append)."""
+    log = logging.getLogger("pipeline")
+    log.setLevel(logging.DEBUG)
+    if log.handlers:
+        return log
+
+    fmt = logging.Formatter("%(asctime)s [%(levelname)-5s] %(message)s",
+                            datefmt="%Y-%m-%d %H:%M:%S")
+
+    fh = logging.FileHandler(PIPELINE_LOG, mode="a")
+    fh.setLevel(logging.DEBUG)
+    fh.setFormatter(fmt)
+    log.addHandler(fh)
+
+    sh = logging.StreamHandler(sys.stderr)
+    sh.setLevel(logging.INFO)
+    sh.setFormatter(fmt)
+    log.addHandler(sh)
+
+    return log
+
+
+def log_header(log: logging.Logger, step: str, config_path: str):
+    """Write a clearly delimited header into the log."""
+    line = "=" * 66
+    log.info(line)
+    log.info("Step %s  %s  --config %s", step, sys.argv[0], config_path)
+    log.info(line)
 
 
 def load_gcn0_features(path: str | None = None) -> dict:
