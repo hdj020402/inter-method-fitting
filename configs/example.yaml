@@ -7,8 +7,8 @@ name: method_pair_name
 databases:
   method1:
     name: method1_label               # e.g. m062x_cc-pvdz
-    identifiers: ../../data/db1/identifiers.parquet
-    properties: ../../data/db1/properties.parquet
+    identifiers: ../data/db1/identifiers.parquet
+    properties: ../data/db1/properties.parquet
     index_col: index
     inchi_col: InChI
     target_col: E                     # column in properties.parquet for the fitted quantity
@@ -18,8 +18,8 @@ databases:
 
   method2:
     name: method2_label               # e.g. b3lyp_6-31g_d
-    identifiers: ../../data/db2/identifiers.parquet
-    properties: ../../data/db2/properties.parquet
+    identifiers: ../data/db2/identifiers.parquet
+    properties: ../data/db2/properties.parquet
     index_col: index
     inchi_col: InChI
     target_col: E
@@ -42,6 +42,6 @@ fitting:
 
 supplement:
   model_file: supplement/.model.gjf   # Gaussian calculation template
-  gcn0_index: ../../data/fdqc/gcn0_index.json
+  gcn0_index: ../data/fdqc/gcn0_index.json
   threshold: 0.01
   min_count: 5
