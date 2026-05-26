@@ -18,7 +18,7 @@ from tqdm import tqdm
 
 from mol_conversion import GCNEncoder
 from mlr import ParquetWriter
-from config_loader import init_logging, log_header, load_config, load_gcn0_features
+from config_loader import apply_logging_config, init_logging, log_header, load_config, load_gcn0_features
 
 
 def count_atoms(inchi: str) -> dict[str, int]:
@@ -51,6 +51,7 @@ def main():
     log_header(log, "9", args.config)
 
     cfg = load_config(args.config)
+    apply_logging_config(cfg)
     tc = cfg["fitting"]["target_columns"]
     feat = load_gcn0_features(args.gcn0_features)
     gcn0_list = feat["gcn0"]

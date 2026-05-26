@@ -15,7 +15,7 @@ import json
 from pathlib import Path
 
 from gjftools import gjfdata
-from config_loader import init_logging, log_header, load_config, load_gcn0_features
+from config_loader import apply_logging_config, init_logging, log_header, load_config, load_gcn0_features
 
 
 def xyz_to_gjf(xyz_file: str, model_file: str, gjf_file: str):
@@ -49,6 +49,7 @@ def main():
     log_header(log, "6", args.config)
 
     cfg = load_config(args.config)
+    apply_logging_config(cfg)
     feat = load_gcn0_features()
     singletons = set(feat["singletons"])
 

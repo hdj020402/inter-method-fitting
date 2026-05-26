@@ -14,7 +14,7 @@ import numpy as np
 import pandas as pd
 
 from mlr import ParquetDataset, MLR, setup_logging
-from config_loader import init_logging, log_header, load_config, load_gcn0_features
+from config_loader import apply_logging_config, init_logging, log_header, load_config, load_gcn0_features
 
 
 def fitting(cfg, feat, direction: str, target_db: pd.DataFrame):
@@ -78,6 +78,7 @@ def main():
     log_header(log, "3/10", args.config)
 
     cfg = load_config(args.config)
+    apply_logging_config(cfg)
     feat = load_gcn0_features(args.gcn0_features)
 
     target_db = pd.read_parquet("target.parquet")

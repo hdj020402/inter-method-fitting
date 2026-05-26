@@ -35,6 +35,11 @@ fitting:
     method2_index: db2_index
   thresholds: [0.001, 0.005, 0.01, 0.05]
 
+# Optional: override log levels. Defaults: file=DEBUG, console=INFO.
+# logging:
+#   file: DEBUG
+#   console: WARNING
+
 supplement:
   model_file: supplement/.model.gjf   # Gaussian calculation template
   gcn0_index: ../../data/fdqc/gcn0_index.json

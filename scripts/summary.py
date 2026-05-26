@@ -9,7 +9,7 @@ Usage:
 import argparse
 import json
 from pathlib import Path
-from config_loader import init_logging, log_header, load_config
+from config_loader import apply_logging_config, init_logging, log_header, load_config
 
 
 def main():
@@ -21,6 +21,7 @@ def main():
     log_header(log, "4/11", args.config)
 
     cfg = load_config(args.config)
+    apply_logging_config(cfg)
     thresholds = cfg["fitting"]["thresholds"]
     dir_prefix = f"{cfg['databases']['method1']['name']}_to_{cfg['databases']['method2']['name']}"
     methods = ["atom", "atom_gcn0"]

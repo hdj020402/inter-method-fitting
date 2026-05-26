@@ -12,7 +12,7 @@ import argparse
 import json
 import os
 import pandas as pd
-from config_loader import init_logging, log_header, load_config, load_gcn0_features
+from config_loader import apply_logging_config, init_logging, log_header, load_config, load_gcn0_features
 
 
 def main():
@@ -26,6 +26,7 @@ def main():
     log_header(log, "5", args.config)
 
     cfg = load_config(args.config)
+    apply_logging_config(cfg)
     feat = load_gcn0_features()
     gcn0_list = feat["gcn0"]
     singletons = set(feat["singletons"])

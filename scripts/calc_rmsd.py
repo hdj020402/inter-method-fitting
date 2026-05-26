@@ -12,7 +12,7 @@ from pathlib import Path
 from collections import defaultdict
 from rdkit.Chem import rdMolAlign
 from mol_conversion import MemoryConverter
-from config_loader import init_logging, log_header, load_config
+from config_loader import apply_logging_config, init_logging, log_header, load_config
 
 
 def read_structure(xyz_path: str, charge: int):
@@ -29,6 +29,7 @@ def main():
     log_header(log, "1", args.config)
 
     cfg = load_config(args.config)
+    apply_logging_config(cfg)
     m1 = cfg["databases"]["method1"]
     m2 = cfg["databases"]["method2"]
     tc = cfg["fitting"]["target_columns"]

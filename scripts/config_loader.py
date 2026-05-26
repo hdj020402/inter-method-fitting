@@ -13,7 +13,11 @@ PIPELINE_LOG = "pipeline.log"
 
 
 def init_logging() -> logging.Logger:
-    """Configure logging to stderr (real-time) and pipeline.log (append)."""
+    """Configure logging to stderr (real-time) and pipeline.log (append).
+
+    Log levels can be set via the ``logging`` section in the YAML config.
+    Call ``apply_logging_config(cfg)`` after loading the config to adjust levels.
+    """
     log = logging.getLogger("pipeline")
     log.setLevel(logging.DEBUG)
     if log.handlers:
@@ -33,6 +37,34 @@ def init_logging() -> logging.Logger:
     log.addHandler(sh)
 
     return log
+
+
+def apply_logging_config(cfg: dict):
+    """Apply log level overrides from the YAML ``logging`` section.
+
+    Example YAML::
+
+        logging:
+          file: DEBUG
+          console: WARNING
+    """
+    lc = cfg.get("logging", {})
+    log = logging.getLogger("pipeline")
+    level_map = {
+        "DEBUG": logging.DEBUG,
+        "INFO": logging.INFO,
+        "WARNING": logging.WARNING,
+        "ERROR": logging.ERROR,
+    }
+    for handler in log.handlers:
+        if isinstance(handler, logging.FileHandler):
+            key = "file"
+        elif isinstance(handler, logging.StreamHandler):
+            key = "console"
+        else:
+            continue
+        if key in lc and lc[key] in level_map:
+            handler.setLevel(level_map[lc[key]])
 
 
 def log_header(log: logging.Logger, step: str, config_path: str):

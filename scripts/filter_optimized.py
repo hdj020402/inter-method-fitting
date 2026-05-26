@@ -20,7 +20,7 @@ import pandas as pd
 from rdkit.Chem import rdMolAlign
 from gjftools import gjfdata
 from mol_conversion import MemoryConverter
-from config_loader import init_logging, log_header, load_config
+from config_loader import apply_logging_config, init_logging, log_header, load_config
 
 
 def log_to_xyz(log_file: str, xyz_file: str):
@@ -53,6 +53,7 @@ def main():
     log_header(log, "8", args.config)
 
     cfg = load_config(args.config)
+    apply_logging_config(cfg)
     m1 = cfg["databases"]["method1"]
     m1_target = cfg["fitting"]["target_columns"]["method1_target"]
 
