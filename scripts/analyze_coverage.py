@@ -4,30 +4,32 @@ Reports: missing features, low-frequency features, and per-feature molecule coun
 Outputs coverage.json to supplement/ for downstream scripts.
 
 Usage:
-    cd fitting/m062x_cc-pvdz_vs_b3lyp_6-31g_2df_p/
-    python ../../scripts/analyze_coverage.py --threshold 0.01
+    cd fitting/<method_pair>/
+    python ../../scripts/analyze_coverage.py --config ../../configs/<pair>.yaml [--threshold 0.01]
 """
 
 import argparse
 import json
 import os
 import pandas as pd
-
-SINGLETON_GCN0 = {"C02", "C04", "F01", "N01", "N03", "O02"}
-
-GCN0_LIST = [
-    "C40", "C30", "C31", "C20", "C21", "C22", "C10", "C11", "C12", "C13",
-    "C02", "C04", "N40", "N30", "N31", "N20", "N21", "N22", "N10", "N11",
-    "N12", "N13", "N01", "N03", "O20", "O10", "O11", "O02", "F10", "F01",
-]
+from config_loader import load_config, load_gcn0_features
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--threshold", type=float, default=0.01)
-    parser.add_argument("--min-count", type=int, default=5,
-                        help="Minimum molecule count to be considered sufficient")
+    parser.add_argument("--config", required=True)
+    parser.add_argument("--threshold", type=float, default=None)
+    parser.add_argument("--min-count", type=int, default=None)
     args = parser.parse_args()
+
+    cfg = load_config(args.config)
+    feat = load_gcn0_features()
+    gcn0_list = feat["gcn0"]
+    singletons = set(feat["singletons"])
+    if args.threshold is None:
+        args.threshold = cfg["supplement"]["threshold"]
+    if args.min_count is None:
+        args.min_count = cfg["supplement"]["min_count"]
 
     feature = pd.read_parquet("feature.parquet")
     target = pd.read_parquet("target.parquet")
@@ -38,17 +40,15 @@ def main():
     print(f"Threshold: {args.threshold}, samples: {n_samples}")
     print()
 
-    # Count molecules that contain each GCN0 (value > 0)
     counts = {}
-    for g in GCN0_LIST:
+    for g in gcn0_list:
         counts[g] = int((feature_filtered[g] > 0).sum())
 
-    # Display all
     print(f"{'GCN0':<8} {'molecules':>10} {'status'}")
     print("-" * 35)
     missing = []
     low_freq = []
-    for g in GCN0_LIST:
+    for g in gcn0_list:
         c = counts[g]
         if c == 0:
             status = "MISSING"
@@ -64,17 +64,14 @@ def main():
     print(f"Missing ({len(missing)}): {missing}")
     print(f"Low frequency < {args.min_count} ({len(low_freq)}): {low_freq}")
 
-    # Singletons: molecules whose specific GCN0 has only one possible structure
-    # If missing, still must supplement (1 sample). But don't ask to increase count.
     supplement_missing = missing
-    supplement_low = [g for g in low_freq if g not in SINGLETON_GCN0]
+    supplement_low = [g for g in low_freq if g not in singletons]
     print()
     print("=== Supplement suggestions ===")
     print(f"Must supplement (missing): {supplement_missing}")
     print(f"Should supplement (low freq, excluding singletons): {supplement_low}")
-    print(f"(Singletons: {sorted(SINGLETON_GCN0)})")
+    print(f"(Singletons: {sorted(singletons)})")
 
-    # Save structured output
     os.makedirs("supplement", exist_ok=True)
     output = {
         "threshold": args.threshold,

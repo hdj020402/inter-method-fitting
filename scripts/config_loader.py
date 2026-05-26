@@ -1,0 +1,83 @@
+"""Load and validate YAML config and GCN0 features JSON."""
+
+import json
+import os
+from pathlib import Path
+
+import yaml
+
+
+def load_gcn0_features(path: str | None = None) -> dict:
+    """Load GCN0 features from JSON. Defaults to configs/gcn0_features.json."""
+    if path is None:
+        path = Path(__file__).parent.parent / "configs" / "gcn0_features.json"
+    with open(path) as f:
+        data = json.load(f)
+    for key in ("atoms", "gcn0", "singletons"):
+        if key not in data:
+            raise ValueError(f"gcn0_features.json missing required key: {key}")
+    return data
+
+
+def load_config(path: str) -> dict:
+    """Load and validate a method-pair YAML config.
+
+    All relative paths in the config are resolved against the config file's
+    parent directory. Returns a dict with resolved paths.
+    """
+    config_path = Path(path).resolve()
+    config_dir = config_path.parent
+
+    with open(config_path) as f:
+        cfg = yaml.safe_load(f)
+
+    _validate(cfg)
+    _resolve_paths(cfg, config_dir)
+    return cfg
+
+
+def _validate(cfg: dict):
+    for key in ("name", "databases", "fitting", "supplement"):
+        if key not in cfg:
+            raise ValueError(f"Config missing required key: {key}")
+
+    for db_key in ("method1", "method2"):
+        db = cfg["databases"].get(db_key, {})
+        for field in ("name", "identifiers", "properties", "index_col",
+                       "inchi_col", "target_col", "structure_root",
+                       "structure_pattern", "charge"):
+            if field not in db:
+                raise ValueError(f"databases.{db_key} missing required field: {field}")
+
+    tc = cfg["fitting"].get("target_columns", {})
+    for col in ("method1_target", "method2_target",
+                "method1_index", "method2_index"):
+        if col not in tc:
+            raise ValueError(f"fitting.target_columns missing required field: {col}")
+    if "thresholds" not in cfg["fitting"]:
+        raise ValueError("fitting missing required key: thresholds")
+
+    supp = cfg.get("supplement", {})
+    for field in ("gcn0_index", "threshold", "min_count"):
+        if field not in supp:
+            raise ValueError(f"supplement missing required field: {field}")
+
+
+def _resolve_paths(cfg: dict, config_dir: Path):
+    """Resolve relative paths against the config file's directory."""
+    def resolve(path_str: str) -> str:
+        p = Path(path_str)
+        if p.is_absolute():
+            return str(p)
+        return str((config_dir / p).resolve())
+
+    for db_key in ("method1", "method2"):
+        db = cfg["databases"][db_key]
+        db["identifiers"] = resolve(db["identifiers"])
+        db["properties"] = resolve(db["properties"])
+        db["structure_root"] = str(Path(db["structure_root"]))
+
+    supp = cfg["supplement"]
+    supp["gcn0_index"] = resolve(supp["gcn0_index"])
+    if "model_file" in supp and supp["model_file"]:
+        supp["model_file"] = resolve(supp["model_file"])

@@ -1,6 +1,8 @@
 *.pyc
 **/__pycache__/
 .vscode/
+configs/*.yaml
+!configs/example.yaml
 fitting/m062x_cc-pvdz_vs_b3lyp_6-31g_2df_p/
 fitting/m062x_cc-pvdz_vs_b3lyp_6-31g_d/
 data/
