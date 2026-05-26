@@ -78,7 +78,7 @@ def main():
     results = []
     for fdqc_index in candidate_indices:
         orig_xyz_path = xyz_src_dir / f"fd2024_{fdqc_index:012d}.xyz"
-        log_path = outputs_dir / f"{fdqc_index:012d}.log"
+        log_path = outputs_dir / f"suppl_{fdqc_index:012d}.log"
 
         if not log_path.exists():
             log.warning("  Skip fdqc_index=%d: log file not found at %s", fdqc_index, log_path)

@@ -85,7 +85,7 @@ def main():
         candidates[gcn0] = selected
 
         for fdqc_index in selected:
-            gjf_path = gjf_dst_dir / f"{fdqc_index:012d}.gjf"
+            gjf_path = gjf_dst_dir / f"suppl_{fdqc_index:012d}.gjf"
             if gjf_path.exists():
                 indices.add(fdqc_index)
                 continue
