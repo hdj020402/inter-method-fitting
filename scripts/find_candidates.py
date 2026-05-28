@@ -42,7 +42,6 @@ def auto_num_per_gcn0(coverage: dict) -> int:
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", required=True)
-    parser.add_argument("--coverage", default="supplement/coverage.json")
     args = parser.parse_args()
 
     log = init_logging()
@@ -53,12 +52,16 @@ def main():
     feat = load_gcn0_features()
     singletons = set(feat["singletons"])
 
+    active_thr = cfg["supplement"]["threshold"]
+    thr_tag = f"rmsd_lt_{active_thr}".replace(".", "p")
+    coverage_path = f"supplement/coverage/init/{thr_tag}.json"
+
     model_file = cfg["supplement"]["model_file"]
     gcn0_index_path = cfg["supplement"]["gcn0_index"]
     src_db = cfg["databases"][cfg["supplement"]["source_db"]]
     xyz_pattern = str(Path(src_db["structure_root"]) / src_db["structure_pattern"])
 
-    with open(args.coverage) as f:
+    with open(coverage_path) as f:
         coverage = json.load(f)
 
     num_per_gcn0 = auto_num_per_gcn0(coverage)

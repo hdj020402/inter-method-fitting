@@ -104,14 +104,8 @@ def main():
         with open(path, "w") as f:
             json.dump(result, f, indent=2)
 
-        if thr == active_thr:
-            with open(os.path.join(out_dir, "coverage.json"), "w") as f:
-                json.dump(result, f, indent=2)
-            # Backward-compat: active threshold also at supplement/coverage.json
-            with open(os.path.join("supplement", "coverage.json"), "w") as f:
-                json.dump(result, f, indent=2)
 
-    log.info("Saved %d files to %s", len(thresholds) + 1, out_dir)
+    log.info("Saved %d files to %s", len(thresholds), out_dir)
 
     # Detail for active threshold
     active = analyze_one(feature, target, gcn0_list, singletons, active_thr, args.min_count)
