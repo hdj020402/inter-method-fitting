@@ -25,8 +25,17 @@ def main():
     thresholds = cfg["fitting"]["thresholds"]
     m1_name = cfg["databases"]["method1"]["name"]
     m2_name = cfg["databases"]["method2"]["name"]
-    directions = [f"{m1_name}_to_{m2_name}", f"{m2_name}_to_{m1_name}"]
     methods = ["atom", "atom_gcn0"]
+
+    # Discover all result directories matching {m1}_to_{m2}* and {m2}_to_{m1}*
+    directions = []
+    for pattern in (f"{m1_name}_to_{m2_name}*", f"{m2_name}_to_{m1_name}*"):
+        for p in sorted(Path().glob(pattern)):
+            if p.is_dir():
+                directions.append(p.name)
+    if not directions:
+        log.warning("No result directories found matching %s_to_%s",
+                    m1_name, m2_name)
 
     headers = f"{'method':<12} {'threshold':<12} {'n_samples':<12} {'MAE':<12} {'RMSE':<12} {'R2':<12}"
 

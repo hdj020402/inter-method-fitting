@@ -1,7 +1,9 @@
 """
 Analyze GCN0 feature coverage across all RMSD thresholds.
-Reports per-threshold coverage to supplement/coverage_<tag>.json,
-and writes supplement/coverage.json for the active supplement threshold.
+
+Outputs go to supplement/coverage/<tag>/ where <tag> is derived from the
+feature filename: feature.parquet → "init", feature_merged.parquet → "merged".
+The active threshold's result is also written to supplement/coverage.json.
 
 Usage:
     cd fitting/<method_pair>/
@@ -44,14 +46,23 @@ def analyze_one(feature, target, gcn0_list, singletons, threshold, min_count):
     }
 
 
+def resolve_tag(feature_path: str) -> str:
+    """Derive output tag from feature filename.
+    feature.parquet → init, feature_merged.parquet → merged, etc.
+    """
+    stem = os.path.splitext(os.path.basename(feature_path))[0]
+    if stem == "feature":
+        return "init"
+    # Remove "feature_" prefix to get the tag
+    return stem[len("feature_"):]
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", required=True)
     parser.add_argument("--min-count", type=int, default=None)
     parser.add_argument("--feature", default="feature.parquet")
     parser.add_argument("--target", default="target.parquet")
-    parser.add_argument("--prefix", default="",
-                        help="Prefix for output files (e.g. 'merged_' → merged_coverage.json)")
     args = parser.parse_args()
 
     log = init_logging()
@@ -66,7 +77,11 @@ def main():
         args.min_count = cfg["supplement"]["min_count"]
     active_thr = cfg["supplement"]["threshold"]
 
-    log.info("Feature: %s  Target: %s", args.feature, args.target)
+    tag = resolve_tag(args.feature)
+    out_dir = os.path.join("supplement", "coverage", tag)
+    os.makedirs(out_dir, exist_ok=True)
+    log.info("Feature: %s  Target: %s  Tag: %s", args.feature, args.target, tag)
+
     feature = pd.read_parquet(args.feature)
     target = pd.read_parquet(args.target)
 
@@ -77,8 +92,6 @@ def main():
              "threshold", "n_samples", "missing", "low", "low(-sing)")
     log.info("-" * 54)
 
-    os.makedirs("supplement", exist_ok=True)
-
     for thr in thresholds:
         result = analyze_one(feature, target, gcn0_list, singletons, thr, args.min_count)
         log.info("%-10s %10d %8d %8d %8d",
@@ -86,19 +99,19 @@ def main():
                  result["n_missing"], result["n_low"],
                  len(result["supplement_low"]))
 
-        # Save per-threshold
-        tag = f"rmsd_lt_{thr}".replace(".", "p")
-        path = os.path.join("supplement", f"{args.prefix}coverage_{tag}.json")
+        file_tag = f"rmsd_lt_{thr}".replace(".", "p")
+        path = os.path.join(out_dir, f"{file_tag}.json")
         with open(path, "w") as f:
             json.dump(result, f, indent=2)
 
-        # Also save as {prefix}coverage.json if this is the active threshold
         if thr == active_thr:
-            active_path = os.path.join("supplement", f"{args.prefix}coverage.json")
-            with open(active_path, "w") as f:
+            with open(os.path.join(out_dir, "coverage.json"), "w") as f:
+                json.dump(result, f, indent=2)
+            # Backward-compat: active threshold also at supplement/coverage.json
+            with open(os.path.join("supplement", "coverage.json"), "w") as f:
                 json.dump(result, f, indent=2)
 
-    log.info("Saved coverage_*.json for %d thresholds", len(thresholds))
+    log.info("Saved %d files to %s", len(thresholds) + 1, out_dir)
 
     # Detail for active threshold
     active = analyze_one(feature, target, gcn0_list, singletons, active_thr, args.min_count)

@@ -17,7 +17,8 @@ from mlr import ParquetDataset, MLR, setup_logging
 from config_loader import apply_logging_config, init_logging, log_header, load_config, load_gcn0_features
 
 
-def fitting(cfg, feat, direction: str, feature_path: str, target_db: pd.DataFrame):
+def fitting(cfg, feat, direction: str, feature_path: str, target_db: pd.DataFrame,
+            dir_suffix: str = ""):
     """Run OLS fitting for one direction."""
     tc = cfg["fitting"]["target_columns"]
     atom_list = feat["atoms"]
@@ -31,6 +32,8 @@ def fitting(cfg, feat, direction: str, feature_path: str, target_db: pd.DataFram
         pred_col = tc["method2_target"]
         target_col = tc["method1_target"]
         out_dir_name = f"{cfg['databases']['method2']['name']}_to_{cfg['databases']['method1']['name']}"
+
+    out_dir_name += dir_suffix
 
     for thr in cfg["fitting"]["thresholds"]:
         tag = f"rmsd_lt_{thr}".replace(".", "p")
@@ -83,13 +86,16 @@ def main():
     apply_logging_config(cfg)
     feat = load_gcn0_features(args.gcn0_features)
 
-    log.info("Feature: %s  Target: %s", args.feature, args.target)
+    stem = Path(args.feature).stem
+    dir_suffix = "" if stem == "feature" else "_" + stem[len("feature_"):]
+    log.info("Feature: %s  Target: %s  Dir suffix: %s", args.feature, args.target, dir_suffix or "(none)")
+
     target_db = pd.read_parquet(args.target)
 
     if args.direction in ("method1_to_method2", "both"):
-        fitting(cfg, feat, "method1_to_method2", args.feature, target_db)
+        fitting(cfg, feat, "method1_to_method2", args.feature, target_db, dir_suffix)
     if args.direction in ("method2_to_method1", "both"):
-        fitting(cfg, feat, "method2_to_method1", args.feature, target_db)
+        fitting(cfg, feat, "method2_to_method1", args.feature, target_db, dir_suffix)
 
 
 if __name__ == "__main__":
