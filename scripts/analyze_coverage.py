@@ -66,7 +66,7 @@ def main():
     args = parser.parse_args()
 
     log = init_logging()
-    log_header(log, "5", args.config)
+    log_header(log, "5/10", args.config)
 
     cfg = load_config(args.config)
     apply_logging_config(cfg)

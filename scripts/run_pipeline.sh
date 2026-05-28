@@ -40,15 +40,15 @@ echo "=== Step 8: Filter optimized structures ==="
 echo "=== Step 9: Merge supplement data ==="
 (cd "$DIR" && python ../../scripts/merge_supplement.py --config "$CONFIG")
 
-echo "=== Step 9b: Coverage of merged data ==="
+echo "=== Step 10: Coverage of merged data ==="
 (cd "$DIR" && python ../../scripts/analyze_coverage.py --config "$CONFIG" \
     --feature feature_merged.parquet --target target_merged.parquet)
 
-echo "=== Step 10: Re-fit with supplement ==="
+echo "=== Step 11: Re-fit with supplement ==="
 (cd "$DIR" && python ../../scripts/run_mlr.py --config "$CONFIG" --direction both \
     --feature feature_merged.parquet --target target_merged.parquet)
 
-echo "=== Step 11: Final summary ==="
+echo "=== Step 12: Final summary ==="
 (cd "$DIR" && python ../../scripts/summary.py --config "$CONFIG")
 
 echo "=== Done ==="

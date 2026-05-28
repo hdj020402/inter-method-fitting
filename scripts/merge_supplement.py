@@ -39,7 +39,6 @@ def get_gcn0_counts(gcn0: list) -> defaultdict[str, int]:
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", required=True)
-    parser.add_argument("--threshold", type=float, default=None)
     parser.add_argument("--supp-target-col", default="E_target",
                         help="Column in filter_result.parquet for the target method value")
     parser.add_argument("--filter-result", default="supplement/filter_result.parquet")
@@ -56,31 +55,26 @@ def main():
     gcn0_list = feat["gcn0"]
     atom_list = feat["atoms"]
 
-    m1_target = tc["method1_target"]
-    m2_target = tc["method2_target"]
+    src_key = cfg["supplement"]["source_db"]
+    src_target = tc[f"{src_key}_target"]
+    other_key = "method2" if src_key == "method1" else "method1"
+    other_target = tc[f"{other_key}_target"]
 
-    if args.threshold is None:
-        args.threshold = cfg["supplement"]["threshold"]
-
-    # 1. Read filter result, keep only passing structures
-    filter_df = pd.read_parquet(args.filter_result)
-    log.info("Total candidates in filter result: %d", len(filter_df))
-
-    mask = filter_df["rmsd_opt"] < args.threshold
-    supp_df = filter_df.loc[mask].reset_index(drop=True)
-    log.info("Passed RMSD < %s: %d", args.threshold, len(supp_df))
+    # 1. Read filter result
+    supp_df = pd.read_parquet(args.filter_result)
+    log.info("Total candidates in filter result: %d", len(supp_df))
 
     if len(supp_df) == 0:
-        log.warning("No structures passed the RMSD threshold. Nothing to merge.")
+        log.warning("No candidates in filter result. Nothing to merge.")
         return
 
     if args.supp_target_col not in supp_df.columns:
         log.error("Column '%s' not found. Available: %s",
                    args.supp_target_col, list(supp_df.columns))
         return
-    if m1_target not in supp_df.columns:
+    if src_target not in supp_df.columns:
         log.error("Column '%s' not found. Available: %s",
-                   m1_target, list(supp_df.columns))
+                   src_target, list(supp_df.columns))
         return
 
     # 2. Determine target column structure from existing or fallback
@@ -90,8 +84,8 @@ def main():
         log.info("Existing target columns: %s", target_columns)
     else:
         target_columns = [
-            "inchi", "fdqc_index", "rmsd",
-            m1_target, m2_target,
+            "inchi", tc["method1_index"], tc["method2_index"], "rmsd",
+            tc["method1_target"], tc["method2_target"],
         ]
         log.info("No existing target.parquet, using fallback columns: %s", target_columns)
 
@@ -131,9 +125,9 @@ def main():
                     target_row[col] = inchi
                 elif col == "rmsd":
                     target_row[col] = float(row["rmsd_opt"])
-                elif col == m1_target:
-                    target_row[col] = float(row[m1_target])
-                elif col == m2_target:
+                elif col == src_target:
+                    target_row[col] = float(row[src_target])
+                elif col == other_target:
                     target_row[col] = float(row[args.supp_target_col])
                 elif col.endswith("_index"):
                     target_row[col] = int(row.get(col, -1))

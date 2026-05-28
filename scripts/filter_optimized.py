@@ -70,11 +70,15 @@ def main():
     log_index = build_log_index(logs_dir)
     log.info("Found %d log files under %s", len(log_index), logs_dir)
 
-    src_ids = pd.read_parquet(src_db["identifiers"], columns=["index", "InChI"])
-    src_props = pd.read_parquet(src_db["properties"], columns=["index", src_db["target_col"]])
-    src_ids = src_ids.merge(src_props, on="index")
-    inchi_map = dict(zip(src_ids["index"], src_ids["InChI"]))
-    val_src_map = dict(zip(src_ids["index"], src_ids[src_db["target_col"]]))
+    idx_col = src_db["index_col"]
+    inchi_col = src_db["inchi_col"]
+    src_ids = pd.read_parquet(src_db["identifiers"], columns=[idx_col, inchi_col])
+    src_props = pd.read_parquet(src_db["properties"], columns=[idx_col, src_db["target_col"]])
+    src_ids = src_ids.merge(src_props, on=idx_col)
+    inchi_map = dict(zip(src_ids[idx_col], src_ids[inchi_col]))
+    val_src_map = dict(zip(src_ids[idx_col], src_ids[src_db["target_col"]]))
+    src_index_col = tc[f"{src_key}_index"]
+    structure_charge = src_db["charge"]
 
     results = []
     for fdqc_index in candidate_indices:
@@ -105,9 +109,17 @@ def main():
             log_to_xyz(str(log_path), tmp_xyz)
 
             with open(orig_xyz_path) as f:
-                orig_mol = MemoryConverter.xyz_to_rdkit_mol(f.read(), total_charge=0)
+                xyz_string = f.read()
+                try:
+                    orig_mol = MemoryConverter.xyz_to_rdkit_mol(xyz_string, total_charge=structure_charge)
+                except Exception as e:
+                    orig_mol = MemoryConverter.xyz_to_rdkit_mol(xyz_string)
             with open(tmp_xyz) as f:
-                opt_mol = MemoryConverter.xyz_to_rdkit_mol(f.read(), total_charge=0)
+                xyz_string = f.read()
+                try:
+                    opt_mol = MemoryConverter.xyz_to_rdkit_mol(xyz_string, total_charge=structure_charge)
+                except Exception as e:
+                    opt_mol = MemoryConverter.xyz_to_rdkit_mol(xyz_string)
 
             rmsd = rdMolAlign.GetBestRMS(orig_mol, opt_mol)
 
@@ -121,7 +133,7 @@ def main():
         val_src = val_src_map.get(fdqc_index)
 
         results.append({
-            "fdqc_index": fdqc_index,
+            src_index_col: fdqc_index,
             "inchi": inchi,
             "rmsd_opt": rmsd,
             src_target: val_src,

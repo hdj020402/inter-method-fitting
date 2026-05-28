@@ -62,9 +62,9 @@ def fitting(cfg, feat, direction: str, feature_path: str, target_db: pd.DataFram
             metrics = model.fit(ds, metrics=["MAE", "R2", "RMSE"])
             model.save(str(out_dir / "fitting.json"), extra_info=metrics)
             model.save_predictions(ds, str(out_dir / "prediction.parquet"))
-            n = metrics.get("n_samples", "?")
+            n = len(index_filter)
             logging.getLogger("pipeline").info(
-                "  %s/%s/%s/%s  n=%s  MAE=%.6f  RMSE=%.6f  R2=%.6f",
+                "  %s/%s/%s/%s  n=%d  MAE=%.6f  RMSE=%.6f  R2=%.6f",
                 pair_dir, run_tag, method_name, thr_tag, n,
                 metrics["MAE"], metrics["RMSE"], metrics["R2"])
 
@@ -82,7 +82,7 @@ def main():
     args = parser.parse_args()
 
     log = init_logging()
-    log_header(log, "3/10", args.config)
+    log_header(log, "3/11", args.config)
 
     cfg = load_config(args.config)
     apply_logging_config(cfg)

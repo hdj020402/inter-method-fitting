@@ -23,7 +23,7 @@ def main():
     args = parser.parse_args()
 
     log = init_logging()
-    log_header(log, "4/11", args.config)
+    log_header(log, "4/12", args.config)
 
     cfg = load_config(args.config)
     apply_logging_config(cfg)
