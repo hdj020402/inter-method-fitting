@@ -1,6 +1,7 @@
 """
 Build feature and target parquet files for supplement data, and merge with
-existing data. The supplement data comes from filter_result.parquet (step 8).
+existing data. Outputs feature_merged.parquet and target_merged.parquet
+(never overwrites the original files).
 
 Usage:
     cd fitting/<method_pair>/
@@ -9,7 +10,6 @@ Usage:
 
 import argparse
 import re
-import shutil
 from collections import Counter, defaultdict
 from pathlib import Path
 
@@ -43,7 +43,6 @@ def main():
     parser.add_argument("--supp-target-col", default="E_target",
                         help="Column in filter_result.parquet for the target method value")
     parser.add_argument("--filter-result", default="supplement/filter_result.parquet")
-    parser.add_argument("--no-merge", action="store_true")
     parser.add_argument("--gcn0-features", default=None)
     args = parser.parse_args()
 
@@ -96,7 +95,7 @@ def main():
         ]
         log.info("No existing target.parquet, using fallback columns: %s", target_columns)
 
-    # 3. Build features and targets
+    # 3. Build supplement features and targets
     feature_columns = atom_list + gcn0_list
     supp_dir = Path("supplement")
     supp_dir.mkdir(parents=True, exist_ok=True)
@@ -145,26 +144,23 @@ def main():
     log.info("Saved supplement/feature_supp.parquet")
     log.info("Saved supplement/target_supp.parquet")
 
-    # 4. Merge with existing data
-    if args.no_merge:
-        log.info("Skipping merge (--no-merge).")
-        return
-
+    # 4. Merge with existing data → _merged files
     for basename in ["feature", "target"]:
         existing_path = Path(f"{basename}.parquet")
         supp_path = supp_dir / f"{basename}_supp.parquet"
+        merged_path = Path(f"{basename}_merged.parquet")
 
         if existing_path.exists():
             existing = pd.read_parquet(existing_path)
             supp = pd.read_parquet(supp_path)
             merged = pd.concat([existing, supp], ignore_index=True)
-            merged.to_parquet(existing_path)
-            log.info("Merged %s.parquet: %d + %d = %d",
-                     basename, len(existing), len(supp), len(merged))
+            merged.to_parquet(merged_path)
+            log.info("Saved %s: %d + %d = %d",
+                     merged_path, len(existing), len(supp), len(merged))
         else:
-            shutil.copy2(str(supp_path), str(existing_path))
-            log.info("Created %s.parquet from supplement (%d rows)",
-                     basename, len(supp_df))
+            import shutil
+            shutil.copy2(str(supp_path), str(merged_path))
+            log.info("Created %s from supplement (%d rows)", merged_path, len(supp_df))
 
     log.info("Done.")
 

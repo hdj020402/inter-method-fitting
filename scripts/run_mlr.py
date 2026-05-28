@@ -17,7 +17,7 @@ from mlr import ParquetDataset, MLR, setup_logging
 from config_loader import apply_logging_config, init_logging, log_header, load_config, load_gcn0_features
 
 
-def fitting(cfg, feat, direction: str, target_db: pd.DataFrame):
+def fitting(cfg, feat, direction: str, feature_path: str, target_db: pd.DataFrame):
     """Run OLS fitting for one direction."""
     tc = cfg["fitting"]["target_columns"]
     atom_list = feat["atoms"]
@@ -44,7 +44,7 @@ def fitting(cfg, feat, direction: str, target_db: pd.DataFrame):
             out_dir.mkdir(parents=True, exist_ok=True)
 
             ds = ParquetDataset(
-                "feature.parquet",
+                feature_path,
                 feature_columns=["pred"] + feature_cols,
                 external_columns={
                     "pred": np.array(target_db[pred_col]),
@@ -71,6 +71,8 @@ def main():
     parser.add_argument("--config", required=True)
     parser.add_argument("--direction", choices=["method1_to_method2", "method2_to_method1", "both"],
                         default="both")
+    parser.add_argument("--feature", default="feature.parquet")
+    parser.add_argument("--target", default="target.parquet")
     parser.add_argument("--gcn0-features", default=None)
     args = parser.parse_args()
 
@@ -81,12 +83,13 @@ def main():
     apply_logging_config(cfg)
     feat = load_gcn0_features(args.gcn0_features)
 
-    target_db = pd.read_parquet("target.parquet")
+    log.info("Feature: %s  Target: %s", args.feature, args.target)
+    target_db = pd.read_parquet(args.target)
 
     if args.direction in ("method1_to_method2", "both"):
-        fitting(cfg, feat, "method1_to_method2", target_db)
+        fitting(cfg, feat, "method1_to_method2", args.feature, target_db)
     if args.direction in ("method2_to_method1", "both"):
-        fitting(cfg, feat, "method2_to_method1", target_db)
+        fitting(cfg, feat, "method2_to_method1", args.feature, target_db)
 
 
 if __name__ == "__main__":

@@ -1,9 +1,9 @@
 """
 Filter optimized structures by RMSD against original FDQC structures.
 
-Reads Gaussian log files from supplement/outputs/, extracts the optimized
-geometry via log_to_xyz, computes RMSD against the original FDQC geometry,
-and parses the final SCF energy from the log.
+Scans supplement/inputs/<task_id>/ for Gaussian log files, extracts the
+optimized geometry via log_to_xyz, computes RMSD against the original
+geometry, and parses the final SCF energy from the log.
 
 Usage:
     cd fitting/<method_pair>/
@@ -12,6 +12,7 @@ Usage:
 
 import argparse
 import json
+import re
 import tempfile
 from pathlib import Path
 
@@ -21,6 +22,8 @@ from gjftools import gjfdata, gauprocess
 from mol_conversion import MemoryConverter
 from config_loader import apply_logging_config, init_logging, log_header, load_config
 
+LOG_PATTERN = re.compile(r"suppl_(\d+)\.log$")
+
 
 def log_to_xyz(log_file: str, xyz_file: str):
     gd = gjfdata()
@@ -28,11 +31,20 @@ def log_to_xyz(log_file: str, xyz_file: str):
     gd.write_xyz(xyz_file)
 
 
+def build_log_index(logs_dir: Path) -> dict[int, Path]:
+    """Scan logs_dir recursively and return {index: log_path}."""
+    index = {}
+    for log_path in logs_dir.rglob("*.log"):
+        m = LOG_PATTERN.search(log_path.name)
+        if m:
+            index[int(m.group(1))] = log_path
+    return index
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", required=True)
-    parser.add_argument("--threshold", type=float, default=None)
-    parser.add_argument("--outputs-dir", default="supplement/outputs")
+    parser.add_argument("--logs-dir", default="supplement/inputs")
     parser.add_argument("--candidates", default="supplement/candidates.json")
     args = parser.parse_args()
 
@@ -46,9 +58,6 @@ def main():
     src_db = cfg["databases"][src_key]
     src_target = tc[f"{src_key}_target"]
 
-    if args.threshold is None:
-        args.threshold = cfg["supplement"]["threshold"]
-
     with open(args.candidates) as f:
         candidates = json.load(f)
 
@@ -56,7 +65,10 @@ def main():
     log.info("Candidate indices count: %d", len(candidate_indices))
 
     xyz_pattern = str(Path(src_db["structure_root"]) / src_db["structure_pattern"])
-    outputs_dir = Path(args.outputs_dir)
+
+    logs_dir = Path(args.logs_dir)
+    log_index = build_log_index(logs_dir)
+    log.info("Found %d log files under %s", len(log_index), logs_dir)
 
     src_ids = pd.read_parquet(src_db["identifiers"], columns=["index", "InChI"])
     src_props = pd.read_parquet(src_db["properties"], columns=["index", src_db["target_col"]])
@@ -67,10 +79,10 @@ def main():
     results = []
     for fdqc_index in candidate_indices:
         orig_xyz_path = Path(xyz_pattern.format(index=fdqc_index))
-        log_path = outputs_dir / f"suppl_{fdqc_index:012d}.log"
+        log_path = log_index.get(fdqc_index)
 
-        if not log_path.exists():
-            log.warning("  Skip fdqc_index=%d: log file not found at %s", fdqc_index, log_path)
+        if log_path is None:
+            log.warning("  Skip fdqc_index=%d: no log file found", fdqc_index)
             continue
         if not orig_xyz_path.exists():
             log.warning("  Skip fdqc_index=%d: original XYZ not found at %s", fdqc_index, orig_xyz_path)
@@ -115,13 +127,11 @@ def main():
             src_target: val_src,
             "E_target": opt_energy,
         })
-        status = "PASS" if rmsd < args.threshold else "FAIL"
-        log.info("  fdqc_index=%d  rmsd=%.6f  E_target=%s  %s",
-                 fdqc_index, rmsd, opt_energy, status)
+        log.info("  fdqc_index=%d  rmsd=%.6f  E_target=%s",
+                 fdqc_index, rmsd, opt_energy)
 
     df = pd.DataFrame(results)
-    n_pass = int((df["rmsd_opt"] < args.threshold).sum())
-    log.info("Passed threshold %s: %d / %d", args.threshold, n_pass, len(df))
+    log.info("Successfully processed: %d / %d candidates", len(df), len(candidate_indices))
 
     out_path = Path("supplement/filter_result.parquet")
     out_path.parent.mkdir(parents=True, exist_ok=True)
