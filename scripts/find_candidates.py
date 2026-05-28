@@ -55,7 +55,8 @@ def main():
 
     model_file = cfg["supplement"]["model_file"]
     gcn0_index_path = cfg["supplement"]["gcn0_index"]
-    fdqc_struc_root = cfg["databases"]["method1"]["structure_root"]
+    src_db = cfg["databases"][cfg["supplement"]["source_db"]]
+    xyz_pattern = str(Path(src_db["structure_root"]) / src_db["structure_pattern"])
 
     with open(args.coverage) as f:
         coverage = json.load(f)
@@ -69,7 +70,7 @@ def main():
     with open(gcn0_index_path) as f:
         gcn0_index = json.load(f)
 
-    xyz_src_dir = Path(fdqc_struc_root) / "xyz"
+    gjf_dst_dir = Path("supplement/inputs")
     gjf_dst_dir = Path("supplement/inputs")
     gjf_dst_dir.mkdir(parents=True, exist_ok=True)
 
@@ -89,7 +90,7 @@ def main():
             if gjf_path.exists():
                 indices.add(fdqc_index)
                 continue
-            xyz_path = xyz_src_dir / f"fd2024_{fdqc_index:012d}.xyz"
+            xyz_path = Path(xyz_pattern.format(index=fdqc_index))
             if not xyz_path.exists():
                 log.warning("  XYZ not found: %s", xyz_path)
                 continue

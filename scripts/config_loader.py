@@ -126,9 +126,11 @@ def _validate(cfg: dict):
         raise ValueError("fitting missing required key: thresholds")
 
     supp = cfg.get("supplement", {})
-    for field in ("gcn0_index", "threshold", "min_count"):
+    for field in ("source_db", "gcn0_index", "threshold", "min_count"):
         if field not in supp:
             raise ValueError(f"supplement missing required field: {field}")
+    if supp["source_db"] not in ("method1", "method2"):
+        raise ValueError(f"supplement.source_db must be 'method1' or 'method2'")
 
 
 def _resolve_paths(cfg: dict, config_dir: Path):

@@ -12,13 +12,12 @@ Usage:
 
 import argparse
 import json
-import re
 import tempfile
 from pathlib import Path
 
 import pandas as pd
 from rdkit.Chem import rdMolAlign
-from gjftools import gjfdata
+from gjftools import gjfdata, gauprocess
 from mol_conversion import MemoryConverter
 from config_loader import apply_logging_config, init_logging, log_header, load_config
 
@@ -27,18 +26,6 @@ def log_to_xyz(log_file: str, xyz_file: str):
     gd = gjfdata()
     gd.get_body_from_log(log_file)
     gd.write_xyz(xyz_file)
-
-
-def parse_scf_energy(log_path: str) -> float | None:
-    """Extract the last SCF Done energy from a Gaussian log file."""
-    pattern = re.compile(r"SCF Done:\s*E\([^)]*\)\s*=\s*(-?[\d.]+(?:[eE][+-]?\d+)?)")
-    last = None
-    with open(log_path) as f:
-        for line in f:
-            m = pattern.search(line)
-            if m:
-                last = float(m.group(1))
-    return last
 
 
 def main():
@@ -54,8 +41,10 @@ def main():
 
     cfg = load_config(args.config)
     apply_logging_config(cfg)
-    m1 = cfg["databases"]["method1"]
-    m1_target = cfg["fitting"]["target_columns"]["method1_target"]
+    tc = cfg["fitting"]["target_columns"]
+    src_key = cfg["supplement"]["source_db"]
+    src_db = cfg["databases"][src_key]
+    src_target = tc[f"{src_key}_target"]
 
     if args.threshold is None:
         args.threshold = cfg["supplement"]["threshold"]
@@ -66,18 +55,18 @@ def main():
     candidate_indices = candidates["indices"]
     log.info("Candidate indices count: %d", len(candidate_indices))
 
-    xyz_src_dir = Path(m1["structure_root"]) / "xyz"
+    xyz_pattern = str(Path(src_db["structure_root"]) / src_db["structure_pattern"])
     outputs_dir = Path(args.outputs_dir)
 
-    fdqc_ids = pd.read_parquet(m1["identifiers"], columns=["index", "InChI"])
-    fdqc_props = pd.read_parquet(m1["properties"], columns=["index", m1["target_col"]])
-    fdqc_ids = fdqc_ids.merge(fdqc_props, on="index")
-    inchi_map = dict(zip(fdqc_ids["index"], fdqc_ids["InChI"]))
-    val_fdqc_map = dict(zip(fdqc_ids["index"], fdqc_ids[m1["target_col"]]))
+    src_ids = pd.read_parquet(src_db["identifiers"], columns=["index", "InChI"])
+    src_props = pd.read_parquet(src_db["properties"], columns=["index", src_db["target_col"]])
+    src_ids = src_ids.merge(src_props, on="index")
+    inchi_map = dict(zip(src_ids["index"], src_ids["InChI"]))
+    val_src_map = dict(zip(src_ids["index"], src_ids[src_db["target_col"]]))
 
     results = []
     for fdqc_index in candidate_indices:
-        orig_xyz_path = xyz_src_dir / f"fd2024_{fdqc_index:012d}.xyz"
+        orig_xyz_path = Path(xyz_pattern.format(index=fdqc_index))
         log_path = outputs_dir / f"suppl_{fdqc_index:012d}.log"
 
         if not log_path.exists():
@@ -88,6 +77,17 @@ def main():
             continue
 
         try:
+            with open(log_path) as f:
+                gauf = f.readlines()
+
+            if not gauprocess.get_termination(gauf):
+                log.warning("  Skip fdqc_index=%d: not Normal termination", fdqc_index)
+                continue
+
+            opt_energy = gauprocess.get_sp_energy(gauf)
+            if opt_energy == -1.0:
+                log.warning("  fdqc_index=%d: could not extract energy from log", fdqc_index)
+
             with tempfile.NamedTemporaryFile(suffix=".xyz", delete=False) as tmp:
                 tmp_xyz = tmp.name
             log_to_xyz(str(log_path), tmp_xyz)
@@ -98,7 +98,6 @@ def main():
                 opt_mol = MemoryConverter.xyz_to_rdkit_mol(f.read(), total_charge=0)
 
             rmsd = rdMolAlign.GetBestRMS(orig_mol, opt_mol)
-            opt_energy = parse_scf_energy(str(log_path))
 
         except Exception as e:
             log.error("  fdqc_index=%d: %s", fdqc_index, e)
@@ -107,13 +106,13 @@ def main():
             Path(tmp_xyz).unlink(missing_ok=True)
 
         inchi = inchi_map.get(fdqc_index)
-        val_method1 = val_fdqc_map.get(fdqc_index)
+        val_src = val_src_map.get(fdqc_index)
 
         results.append({
             "fdqc_index": fdqc_index,
             "inchi": inchi,
             "rmsd_opt": rmsd,
-            m1_target: val_method1,
+            src_target: val_src,
             "E_target": opt_energy,
         })
         status = "PASS" if rmsd < args.threshold else "FAIL"

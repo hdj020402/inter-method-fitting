@@ -41,6 +41,7 @@ fitting:
 #   console: WARNING
 
 supplement:
+  source_db: method1                  # which database to pull candidate structures from
   model_file: supplement/.model.gjf   # Gaussian calculation template
   gcn0_index: ../data/fdqc/gcn0_index.json
   threshold: 0.01
