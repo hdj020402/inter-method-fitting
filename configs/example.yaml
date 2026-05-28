@@ -7,6 +7,7 @@ name: method_pair_name
 databases:
   method1:
     name: method1_label               # e.g. m062x_cc-pvdz
+    label: m1                         # short label for directory naming; defaults to name
     identifiers: ../data/db1/identifiers.parquet
     properties: ../data/db1/properties.parquet
     index_col: index
@@ -18,6 +19,7 @@ databases:
 
   method2:
     name: method2_label               # e.g. b3lyp_6-31g_d
+    label: m2                         # short label for directory naming; defaults to name
     identifiers: ../data/db2/identifiers.parquet
     properties: ../data/db2/properties.parquet
     index_col: index

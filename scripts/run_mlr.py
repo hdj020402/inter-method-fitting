@@ -17,9 +17,13 @@ from mlr import ParquetDataset, MLR, setup_logging
 from config_loader import apply_logging_config, init_logging, log_header, load_config, load_gcn0_features
 
 
+def _label(db: dict) -> str:
+    return db.get("label", db["name"])
+
+
 def fitting(cfg, feat, direction: str, feature_path: str, target_db: pd.DataFrame,
-            dir_suffix: str = ""):
-    """Run OLS fitting for one direction."""
+            run_tag: str):
+    """Run OLS fitting for one direction. run_tag is "init" or "merged"."""
     tc = cfg["fitting"]["target_columns"]
     atom_list = feat["atoms"]
     gcn0_list = feat["gcn0"]
@@ -27,23 +31,21 @@ def fitting(cfg, feat, direction: str, feature_path: str, target_db: pd.DataFram
     if direction == "method1_to_method2":
         pred_col = tc["method1_target"]
         target_col = tc["method2_target"]
-        out_dir_name = f"{cfg['databases']['method1']['name']}_to_{cfg['databases']['method2']['name']}"
+        pair_dir = f"{_label(cfg['databases']['method1'])}_to_{_label(cfg['databases']['method2'])}"
     else:
         pred_col = tc["method2_target"]
         target_col = tc["method1_target"]
-        out_dir_name = f"{cfg['databases']['method2']['name']}_to_{cfg['databases']['method1']['name']}"
-
-    out_dir_name += dir_suffix
+        pair_dir = f"{_label(cfg['databases']['method2'])}_to_{_label(cfg['databases']['method1'])}"
 
     for thr in cfg["fitting"]["thresholds"]:
-        tag = f"rmsd_lt_{thr}".replace(".", "p")
+        thr_tag = f"rmsd_lt_{thr}".replace(".", "p")
         index_filter = target_db.index[target_db["rmsd"] < thr].tolist()
 
         for method_name, feature_cols in [
             ("atom", atom_list),
             ("atom_gcn0", atom_list + gcn0_list),
         ]:
-            out_dir = Path(out_dir_name) / method_name / tag
+            out_dir = Path(pair_dir) / run_tag / method_name / thr_tag
             out_dir.mkdir(parents=True, exist_ok=True)
 
             ds = ParquetDataset(
@@ -62,8 +64,8 @@ def fitting(cfg, feat, direction: str, feature_path: str, target_db: pd.DataFram
             model.save_predictions(ds, str(out_dir / "prediction.parquet"))
             n = metrics.get("n_samples", "?")
             logging.getLogger("pipeline").info(
-                "  %s/%s/%s  n=%s  MAE=%.6f  RMSE=%.6f  R2=%.6f",
-                out_dir_name, method_name, tag, n,
+                "  %s/%s/%s/%s  n=%s  MAE=%.6f  RMSE=%.6f  R2=%.6f",
+                pair_dir, run_tag, method_name, thr_tag, n,
                 metrics["MAE"], metrics["RMSE"], metrics["R2"])
 
 
@@ -87,15 +89,15 @@ def main():
     feat = load_gcn0_features(args.gcn0_features)
 
     stem = Path(args.feature).stem
-    dir_suffix = "" if stem == "feature" else "_" + stem[len("feature_"):]
-    log.info("Feature: %s  Target: %s  Dir suffix: %s", args.feature, args.target, dir_suffix or "(none)")
+    run_tag = "init" if stem == "feature" else stem[len("feature_"):]
+    log.info("Feature: %s  Target: %s  Run tag: %s", args.feature, args.target, run_tag)
 
     target_db = pd.read_parquet(args.target)
 
     if args.direction in ("method1_to_method2", "both"):
-        fitting(cfg, feat, "method1_to_method2", args.feature, target_db, dir_suffix)
+        fitting(cfg, feat, "method1_to_method2", args.feature, target_db, run_tag)
     if args.direction in ("method2_to_method1", "both"):
-        fitting(cfg, feat, "method2_to_method1", args.feature, target_db, dir_suffix)
+        fitting(cfg, feat, "method2_to_method1", args.feature, target_db, run_tag)
 
 
 if __name__ == "__main__":

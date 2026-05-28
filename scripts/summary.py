@@ -1,5 +1,6 @@
 """
-Print a summary table of fitting metrics. Run from a method pair directory.
+Print a summary table of fitting metrics. Discovers all result directories
+by scanning for <pair>/<run_tag>/ patterns.
 
 Usage:
     cd fitting/<method_pair>/
@@ -10,6 +11,10 @@ import argparse
 import json
 from pathlib import Path
 from config_loader import apply_logging_config, init_logging, log_header, load_config
+
+
+def _label(db: dict) -> str:
+    return db.get("label", db["name"])
 
 
 def main():
@@ -23,40 +28,49 @@ def main():
     cfg = load_config(args.config)
     apply_logging_config(cfg)
     thresholds = cfg["fitting"]["thresholds"]
-    m1_name = cfg["databases"]["method1"]["name"]
-    m2_name = cfg["databases"]["method2"]["name"]
+    m1_label = _label(cfg["databases"]["method1"])
+    m2_label = _label(cfg["databases"]["method2"])
     methods = ["atom", "atom_gcn0"]
 
-    # Discover all result directories matching {m1}_to_{m2}* and {m2}_to_{m1}*
-    directions = []
-    for pattern in (f"{m1_name}_to_{m2_name}*", f"{m2_name}_to_{m1_name}*"):
-        for p in sorted(Path().glob(pattern)):
-            if p.is_dir():
-                directions.append(p.name)
-    if not directions:
-        log.warning("No result directories found matching %s_to_%s",
-                    m1_name, m2_name)
+    rows = []
+    for pair_pattern in (f"{m1_label}_to_{m2_label}", f"{m2_label}_to_{m1_label}"):
+        pair_dir = Path(pair_pattern)
+        if not pair_dir.is_dir():
+            continue
+        for run_dir in sorted(pair_dir.iterdir()):
+            if not run_dir.is_dir():
+                continue
+            run_tag = run_dir.name
+            for method in methods:
+                for thr in thresholds:
+                    thr_tag = f"rmsd_lt_{thr}".replace(".", "p")
+                    path = run_dir / method / thr_tag / "fitting.json"
+                    if not path.exists():
+                        continue
+                    with open(path) as f:
+                        data = json.load(f)
+                    n_samples = data["n_samples"]
+                    metrics = data["metrics"]
+                    rows.append((pair_pattern, run_tag, method, thr, n_samples,
+                                 metrics["MAE"], metrics["RMSE"], metrics["R2"]))
+
+    if not rows:
+        log.warning("No fitting results found")
+        return
 
     headers = f"{'method':<12} {'threshold':<12} {'n_samples':<12} {'MAE':<12} {'RMSE':<12} {'R2':<12}"
+    last_header = None
 
-    for direction in directions:
-        log.info("")
-        log.info("=== %s ===", direction)
-        log.info(headers)
-        log.info("-" * 72)
-        for method in methods:
-            for thr in thresholds:
-                tag = f"rmsd_lt_{thr}".replace(".", "p")
-                path = Path(direction) / method / tag / "fitting.json"
-                if not path.exists():
-                    continue
-                with open(path) as f:
-                    data = json.load(f)
-                n_samples = data["n_samples"]
-                metrics = data["metrics"]
-                log.info("%-12s %-12s %-12s %-12.6f %-12.6f %-12.6f",
-                         method, str(thr), str(n_samples),
-                         metrics["MAE"], metrics["RMSE"], metrics["R2"])
+    for pair_dir, run_tag, method, thr, n, mae, rmse, r2 in rows:
+        header = (pair_dir, run_tag)
+        if header != last_header:
+            log.info("")
+            log.info("=== %s / %s ===", pair_dir, run_tag)
+            log.info(headers)
+            log.info("-" * 72)
+            last_header = header
+        log.info("%-12s %-12s %-12s %-12.6f %-12.6f %-12.6f",
+                 method, str(thr), str(n), mae, rmse, r2)
 
 
 if __name__ == "__main__":
