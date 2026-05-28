@@ -42,7 +42,7 @@ echo "=== Step 9: Merge supplement data ==="
 
 echo "=== Step 9b: Coverage of merged data ==="
 (cd "$DIR" && python ../../scripts/analyze_coverage.py --config "$CONFIG" \
-    --feature feature_merged.parquet --target target_merged.parquet)
+    --feature feature_merged.parquet --target target_merged.parquet --prefix merged_)
 
 echo "=== Step 10: Re-fit with supplement ==="
 (cd "$DIR" && python ../../scripts/run_mlr.py --config "$CONFIG" --direction both \

@@ -15,7 +15,7 @@ import pandas as pd
 from config_loader import apply_logging_config, init_logging, log_header, load_config, load_gcn0_features
 
 
-def analyze_one(feature, target, gcn0_list, singletons, threshold, min_count, log):
+def analyze_one(feature, target, gcn0_list, singletons, threshold, min_count):
     """Compute coverage for one RMSD threshold."""
     mask = target["rmsd"] < threshold
     feature_filtered = feature.loc[mask]
@@ -50,6 +50,8 @@ def main():
     parser.add_argument("--min-count", type=int, default=None)
     parser.add_argument("--feature", default="feature.parquet")
     parser.add_argument("--target", default="target.parquet")
+    parser.add_argument("--prefix", default="",
+                        help="Prefix for output files (e.g. 'merged_' → merged_coverage.json)")
     args = parser.parse_args()
 
     log = init_logging()
@@ -78,7 +80,7 @@ def main():
     os.makedirs("supplement", exist_ok=True)
 
     for thr in thresholds:
-        result = analyze_one(feature, target, gcn0_list, singletons, thr, args.min_count, log)
+        result = analyze_one(feature, target, gcn0_list, singletons, thr, args.min_count)
         log.info("%-10s %10d %8d %8d %8d",
                  str(thr), result["n_samples"],
                  result["n_missing"], result["n_low"],
@@ -86,20 +88,20 @@ def main():
 
         # Save per-threshold
         tag = f"rmsd_lt_{thr}".replace(".", "p")
-        path = os.path.join("supplement", f"coverage_{tag}.json")
+        path = os.path.join("supplement", f"{args.prefix}coverage_{tag}.json")
         with open(path, "w") as f:
             json.dump(result, f, indent=2)
 
-        # Also save as coverage.json if this is the active threshold
+        # Also save as {prefix}coverage.json if this is the active threshold
         if thr == active_thr:
-            active_path = os.path.join("supplement", "coverage.json")
+            active_path = os.path.join("supplement", f"{args.prefix}coverage.json")
             with open(active_path, "w") as f:
                 json.dump(result, f, indent=2)
 
     log.info("Saved coverage_*.json for %d thresholds", len(thresholds))
 
     # Detail for active threshold
-    active = analyze_one(feature, target, gcn0_list, singletons, active_thr, args.min_count, log)
+    active = analyze_one(feature, target, gcn0_list, singletons, active_thr, args.min_count)
     log.info("")
     log.info("=== Active threshold %s: %d samples, %d missing, %d low ===",
              active_thr, active["n_samples"], active["n_missing"], active["n_low"])
