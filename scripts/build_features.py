@@ -176,7 +176,7 @@ def main():
 
     cfg = load_config(args.config)
     apply_logging_config(cfg)
-    feat = load_gcn0_features(args.gcn0_features)
+    feat = load_gcn0_features(args.gcn0_features or cfg.get("gcn0_features"))
 
     if args.from_filter_result:
         build_from_filter_result(cfg, feat, log)

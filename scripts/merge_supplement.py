@@ -51,7 +51,7 @@ def main():
     cfg = load_config(args.config)
     apply_logging_config(cfg)
     tc = cfg["fitting"]["target_columns"]
-    feat = load_gcn0_features(args.gcn0_features)
+    feat = load_gcn0_features(args.gcn0_features or cfg.get("gcn0_features"))
     gcn0_list = feat["gcn0"]
     atom_list = feat["atoms"]
 

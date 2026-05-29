@@ -113,7 +113,7 @@ def main():
 
     cfg = load_config(args.config)
     apply_logging_config(cfg)
-    feat = load_gcn0_features(args.gcn0_features)
+    feat = load_gcn0_features(args.gcn0_features or cfg.get("gcn0_features"))
 
     mode = args.mode or cfg["fitting"]["mode"]
     modes = ["correction", "prediction"] if mode == "both" else [mode]
