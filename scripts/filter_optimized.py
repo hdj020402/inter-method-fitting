@@ -57,7 +57,7 @@ def read_structure(xyz_path: str, charge: int):
         return mol
 
 
-def get_method_data(method_db, sb, candidate_indices, log, method_key):
+def get_method_data(method_db, sb, candidate_indices, log):
     """Pre-load data for a method.
 
     Falls back to structure_bank properties/XYZ when the method's
@@ -146,9 +146,9 @@ def main():
 
     # Pre-load method data
     m1_xyz_map, m1_energy_map, m1_charge, m1_log_index = \
-        get_method_data(m1, sb, candidate_indices, log, "method1")
+        get_method_data(m1, sb, candidate_indices, log)
     m2_xyz_map, m2_energy_map, m2_charge, m2_log_index = \
-        get_method_data(m2, sb, candidate_indices, log, "method2")
+        get_method_data(m2, sb, candidate_indices, log)
 
     m1_idx_col = tc["method1_index"]
     m2_idx_col = tc["method2_index"]
@@ -170,22 +170,21 @@ def main():
              m2.get("label", m2["name"])),
         ]:
             try:
-                if has_data(method_db):
-                    # Read from pre-computed data
-                    xyz_path = xyz_map.get(idx)
-                    if xyz_path is None or not Path(xyz_path).exists():
+                # Pre-loaded data (from method's own data or from bank)
+                xyz_path = xyz_map.get(idx) if xyz_map else None
+                energy = energy_map.get(idx) if energy_map else None
+
+                if energy is not None and xyz_path is not None:
+                    if not Path(xyz_path).exists():
                         status = "struct_miss"
-                        log.warning("  Skip idx=%d: %s XYZ not found", idx, display)
+                        log.warning("  Skip idx=%d: %s XYZ not found: %s", idx, display, xyz_path)
                         break
                     if (method_key, idx) not in xyz_cache:
                         xyz_cache[(method_key, idx)] = read_structure(xyz_path, charge)
                     mols[method_key] = xyz_cache[(method_key, idx)]
-                    energies[method_key] = energy_map.get(idx)
-                    if energies[method_key] is None:
-                        log.warning("  idx=%d: %s energy not found in properties", idx, display)
+                    energies[method_key] = energy
 
                 elif needs_compute(method_db, sb):
-                    # Extract from Gaussian log
                     log_path = log_idx.get(idx) if log_idx else None
                     if log_path is None:
                         status = "log_miss"
@@ -211,6 +210,11 @@ def main():
                         mols[method_key] = read_structure(tmp_xyz, charge)
                     finally:
                         Path(tmp_xyz).unlink(missing_ok=True)
+
+                else:
+                    status = "no_data"
+                    log.warning("  Skip idx=%d: %s no data source available", idx, display)
+                    break
 
             except Exception as e:
                 status = "error"
