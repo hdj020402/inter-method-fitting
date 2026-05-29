@@ -35,7 +35,7 @@ def auto_num_per_gcn0(coverage: dict) -> int:
     counts = coverage["counts"]
     min_count = coverage.get("min_count", 5)
     well_covered = [
-        c for g, c in counts.items()
+        c for _, c in counts.items()
         if c > 0 and c >= min_count
     ]
     if not well_covered:
@@ -161,15 +161,6 @@ def main():
                 log.error("  idx=%d: %s", idx, e)
 
         log.info("  %s: %d .gjf files in %s", method_key, generated, gjf_dir)
-
-    total_gjf = sum(1 for d in [Path("supplement/inputs") / k
-                                for k, _ in compute_methods]
-                    if d.exists() for _ in d.iterdir())
-    log.info("Total .gjf files: %d", sum(
-        len(list((Path("supplement/inputs") / k).glob("*.gjf")))
-        for k, _ in compute_methods
-        if (Path("supplement/inputs") / k).exists()
-    ))
 
     # Write candidates.json (rounds-based append)
     new_round = {

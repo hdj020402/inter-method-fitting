@@ -127,7 +127,7 @@ def main():
     m1 = cfg["databases"]["method1"]
     m2 = cfg["databases"]["method2"]
 
-    # Determine round number
+    # Process only the latest round's candidates (previous rounds already done)
     with open(args.candidates) as f:
         candidates_data = json.load(f)
     rounds = candidates_data.get("rounds", [])
@@ -135,12 +135,8 @@ def main():
         log.error("No rounds found in candidates.json")
         return
     current_round = rounds[-1]["round"]
-    candidate_indices = set()
-    for rd in rounds:
-        candidate_indices.update(rd.get("indices", []))
-    candidate_indices = sorted(candidate_indices)
-    log.info("Round %d: %d candidate indices (%d unique across all rounds)",
-             current_round, len(rounds[-1].get("indices", [])), len(candidate_indices))
+    candidate_indices = sorted(rounds[-1].get("indices", []))
+    log.info("Processing round %d: %d candidate indices", current_round, len(candidate_indices))
 
     # Load InChI from structure bank
     sb_ids = pd.read_parquet(sb["identifiers"],
