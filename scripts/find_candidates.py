@@ -54,7 +54,7 @@ def main():
 
     cfg = load_config(args.config)
     apply_logging_config(cfg)
-    feat = load_gcn0_features()
+    feat = load_gcn0_features(cfg.get("gcn0_features"))
     singletons = set(feat["singletons"])
     all_gcn0s = feat["gcn0"]
     sb = cfg["structure_bank"]
@@ -121,7 +121,6 @@ def main():
         gcn0_index = json.load(f)
 
     # Structure bank XYZ pattern
-    sb = cfg["structure_bank"]
     xyz_pattern = str(Path(sb["structure_root"]) / sb["structure_pattern"])
 
     # Select candidates, excluding tried

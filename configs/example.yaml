@@ -4,6 +4,9 @@
 
 name: method_pair_name
 
+# ── GCN0 feature definition (optional, defaults to configs/gcn0_features.json) ──
+gcn0_features: ../configs/gcn0_features.json
+
 # ── Global structure bank (source of initial geometries for supplement) ──
 structure_bank:
   method: m062x_cc-pvdz               # computational method (for comparison with methods)

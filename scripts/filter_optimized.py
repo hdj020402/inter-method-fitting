@@ -86,7 +86,7 @@ def get_method_data(method_db, sb, candidate_indices, log):
         log.info("  %s: has_data, loaded %d energies, %d structure paths",
                  display, len(energy_map), len(xyz_map))
 
-    elif sb is not None and same_method_as_bank(method_db, sb):
+    elif same_method_as_bank(method_db, sb):
         # Method has the same computational level as structure_bank —
         # use bank properties and structures directly.
         sb_props = pd.read_parquet(sb["properties"],
@@ -200,7 +200,9 @@ def main():
 
                     opt_energy = gauprocess.get_sp_energy(gauf)
                     if opt_energy == -1.0:
-                        log.warning("  idx=%d: %s could not extract energy", idx, display)
+                        status = "energy_fail"
+                        log.warning("  Skip idx=%d: %s could not extract energy", idx, display)
+                        break
                     energies[method_key] = opt_energy
 
                     with tempfile.NamedTemporaryFile(suffix=".xyz", delete=False) as tmp:
@@ -261,6 +263,9 @@ def main():
                      idx, rmsd, energies["method1"], energies["method2"])
 
     # Build results DataFrame
+    if not results:
+        log.warning("Round %d: no candidates to process", current_round)
+        return
     new_df = pd.DataFrame(results)
     ok_count = int((new_df["status"] == "ok").sum())
     log.info("Round %d: %d ok / %d total", current_round, ok_count, len(new_df))

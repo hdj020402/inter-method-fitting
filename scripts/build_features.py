@@ -76,13 +76,24 @@ def build_from_rmsd(cfg, feat, log):
             feat_row.update({g: gcn0_counts[g] for g in gcn0_list})
             fw.append(feat_row)
 
+            m1_idx = int(row[tc["method1_index"]])
+            m2_idx = int(row[tc["method2_index"]])
+            e1 = V1.get(m1_idx)
+            e2 = V2.get(m2_idx)
+            if e1 is None:
+                log.warning("  energy not found for %s index %d in method1 properties",
+                            tc["method1_index"], m1_idx)
+            if e2 is None:
+                log.warning("  energy not found for %s index %d in method2 properties",
+                            tc["method2_index"], m2_idx)
+
             tw.append({
                 "inchi": inchi,
-                tc["method1_index"]: int(row[tc["method1_index"]]),
-                tc["method2_index"]: int(row[tc["method2_index"]]),
+                tc["method1_index"]: m1_idx,
+                tc["method2_index"]: m2_idx,
                 "rmsd": float(row["rmsd"]),
-                tc["method1_target"]: V1[row[tc["method1_index"]]],
-                tc["method2_target"]: V2[row[tc["method2_index"]]],
+                tc["method1_target"]: e1,
+                tc["method2_target"]: e2,
             })
 
     log.info("Saved feature.parquet (%d columns)", len(feature_columns))

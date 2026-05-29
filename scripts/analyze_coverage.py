@@ -63,6 +63,7 @@ def main():
     parser.add_argument("--min-count", type=int, default=None)
     parser.add_argument("--feature", default="feature.parquet")
     parser.add_argument("--target", default="target.parquet")
+    parser.add_argument("--gcn0-features", default=None)
     args = parser.parse_args()
 
     log = init_logging()
@@ -70,7 +71,7 @@ def main():
 
     cfg = load_config(args.config)
     apply_logging_config(cfg)
-    feat = load_gcn0_features()
+    feat = load_gcn0_features(args.gcn0_features or cfg.get("gcn0_features"))
     gcn0_list = feat["gcn0"]
     singletons = set(feat["singletons"])
     if args.min_count is None:
