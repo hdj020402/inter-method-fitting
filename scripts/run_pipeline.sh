@@ -39,8 +39,8 @@ echo "=== Step 6: Find supplement candidates ==="
 
 echo "=== Step 7: EXTERNAL — Submit Gaussian jobs ==="
 echo "  .gjf files are in $DIR/supplement/inputs/<method>/"
-echo "  After computation, place .log files in $DIR/supplement/outputs/<method>/"
-echo "  (or under $DIR/supplement/outputs/<method>/<task_id>/ for batch systems)"
+echo "  After computation, place .log files in $DIR/supplement/inputs/<method>/"
+echo "  (or under $DIR/supplement/inputs/<method>/<task_id>/ for batch systems)"
 echo "  Then continue with Step 8."
 
 echo "=== Step 8: Filter optimized structures ==="
@@ -73,7 +73,7 @@ echo "=== Step 6: Find candidates (all GCN0 types) ==="
 
 echo "=== Step 7: EXTERNAL — Submit Gaussian jobs ==="
 echo "  .gjf files in $DIR/supplement/inputs/<method>/"
-echo "  Place .log files in $DIR/supplement/outputs/<method>/"
+echo "  Place .log files in $DIR/supplement/inputs/<method>/"
 
 echo "=== Step 8: Filter optimized structures ==="
 (cd "$DIR" && python ../../scripts/filter_optimized.py --config "$CONFIG")

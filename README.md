@@ -27,7 +27,7 @@ CONFIG="../../configs/my_pair.yaml" DIR="fitting/my_pair" bash scripts/run_pipel
  4. summary.py             汇总各阈值的 MAE、RMSE、R²
  5. analyze_coverage.py    统计各 GCN0 特征的覆盖情况（缺失/低频）
  6. find_candidates.py     从 structure bank 选候选结构，为需要计算的方法生成 .gjf
- 7. [external]             提交 Gaussian → .log 放入 supplement/outputs/<method>/
+ 7. [external]             提交 Gaussian → .log 放入 supplement/inputs/<method>/
  8. filter_optimized.py    比较双方优化后结构 RMSD，全量追踪（含失败），追加写入
  9. merge_supplement.py    仅合并 status=ok 的，输出 feature_merged / target_merged
 10. analyze_coverage.py    合并后覆盖分析 → coverage/merged/
@@ -169,10 +169,7 @@ inter-method-fitting/
             │   ├── init/                         # 补充前覆盖分析
             │   └── merged/                       # 补充后覆盖分析
             ├── inputs/
-            │   ├── method1/                      # 需计算方法1 的 .gjf
-            │   └── method2/                      # 需计算方法2 的 .gjf
-            ├── outputs/
-            │   ├── method1/                      # 用户放置 .log 文件
+            │   ├── method1/                      # .gjf + .log 文件
             │   └── method2/
             ├── candidates.json                   # 多轮记录（追加不覆盖）
             └── filter_result.parquet             # 全量追踪，含 status 列

@@ -99,7 +99,7 @@ def get_method_data(method_db, sb, candidate_indices, log):
                  display, len(energy_map))
 
     if needs_compute(method_db, sb):
-        outputs_dir = Path("supplement") / "outputs" / display
+        outputs_dir = Path("supplement") / "inputs" / display
         if outputs_dir.exists():
             log_index = build_log_index(outputs_dir)
             log.info("  %s: needs_compute, found %d log files in %s",
