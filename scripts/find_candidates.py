@@ -19,7 +19,8 @@ from pathlib import Path
 
 from gjftools import gjfdata
 from config_loader import (apply_logging_config, init_logging, log_header,
-                           load_config, load_gcn0_features, needs_compute)
+                           load_config, load_gcn0_features, needs_compute,
+                           same_source_as_bank)
 
 
 def xyz_to_gjf(xyz_file: str, model_file: str, gjf_file: str):
@@ -56,16 +57,21 @@ def main():
     feat = load_gcn0_features()
     singletons = set(feat["singletons"])
     all_gcn0s = feat["gcn0"]
+    sb = cfg["structure_bank"]
 
-    # Determine which methods need Gaussian computation
+    # Determine which methods need Gaussian computation.
+    # A method does NOT need computation if its data comes from the same
+    # source as structure_bank (it already has properties for all bank molecules).
     compute_methods = []
     for db_key in ("method1", "method2"):
         db = cfg["databases"][db_key]
-        if needs_compute(db):
+        if needs_compute(db, sb):
             compute_methods.append((db_key, db))
+        elif db.get("model_file") and same_source_as_bank(db, sb):
+            log.info("%s: model_file ignored (data source == structure_bank)", db_key)
 
     if not compute_methods:
-        log.error("No method has model_file set — nothing to compute.")
+        log.error("No method needs Gaussian computation for supplement.")
         return
     log.info("Methods needing computation: %s",
              [k for k, _ in compute_methods])

@@ -56,7 +56,7 @@ def read_structure(xyz_path: str, charge: int):
         return mol
 
 
-def get_method_data(method_db, sb, candidate_indices, log, method_key):
+def get_method_data(method_db, candidate_indices, log, method_key):
     """Pre-load data for a method.
 
     Returns:
@@ -133,9 +133,9 @@ def main():
 
     # Pre-load method data
     m1_xyz_map, m1_energy_map, m1_charge, m1_log_index = \
-        get_method_data(m1, sb, candidate_indices, log, "method1")
+        get_method_data(m1, candidate_indices, log, "method1")
     m2_xyz_map, m2_energy_map, m2_charge, m2_log_index = \
-        get_method_data(m2, sb, candidate_indices, log, "method2")
+        get_method_data(m2, candidate_indices, log, "method2")
 
     m1_idx_col = tc["method1_index"]
     m2_idx_col = tc["method2_index"]

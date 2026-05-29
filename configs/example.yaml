@@ -63,4 +63,3 @@ supplement:
   threshold: 0.01                       # active RMSD threshold for supplement
   min_count: 5                          # minimum molecules per GCN0
   gcn0_per_type: null                   # int or null (null = auto 2x min well-covered)
-  max_rounds: 3                         # max supplement iterations

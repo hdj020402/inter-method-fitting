@@ -67,27 +67,27 @@ echo "(find_candidates.py automatically excludes previously tried indices.)"
 # ============================================================================
 # Scenario B/C: One or both methods need computation (no pre-computed data)
 # ============================================================================
-#
-# echo "=== Step 6: Find candidates (all GCN0 types) ==="
-# (cd "$DIR" && python ../../scripts/find_candidates.py --config "$CONFIG")
-#
-# echo "=== Step 7: EXTERNAL — Submit Gaussian jobs ==="
-# echo "  .gjf files in $DIR/supplement/inputs/<method>/"
-# echo "  Place .log files in $DIR/supplement/outputs/<method>/"
-#
-# echo "=== Step 8: Filter optimized structures ==="
-# (cd "$DIR" && python ../../scripts/filter_optimized.py --config "$CONFIG")
-#
-# echo "=== Step 9: Build features from filter result ==="
-# (cd "$DIR" && python ../../scripts/build_features.py --config "$CONFIG" --from-filter-result)
-#
-# echo "=== Step 10: Coverage analysis ==="
-# (cd "$DIR" && python ../../scripts/analyze_coverage.py --config "$CONFIG")
-#
-# echo "=== Step 11: Fitting ==="
-# (cd "$DIR" && python ../../scripts/run_mlr.py --config "$CONFIG" --direction both)
-#
-# echo "=== Step 12: Summary ==="
-# (cd "$DIR" && python ../../scripts/summary.py --config "$CONFIG")
+
+echo "=== Step 6: Find candidates (all GCN0 types) ==="
+(cd "$DIR" && python ../../scripts/find_candidates.py --config "$CONFIG")
+
+echo "=== Step 7: EXTERNAL — Submit Gaussian jobs ==="
+echo "  .gjf files in $DIR/supplement/inputs/<method>/"
+echo "  Place .log files in $DIR/supplement/outputs/<method>/"
+
+echo "=== Step 8: Filter optimized structures ==="
+(cd "$DIR" && python ../../scripts/filter_optimized.py --config "$CONFIG")
+
+echo "=== Step 9: Build features from filter result ==="
+(cd "$DIR" && python ../../scripts/build_features.py --config "$CONFIG" --from-filter-result)
+
+echo "=== Step 10: Coverage analysis ==="
+(cd "$DIR" && python ../../scripts/analyze_coverage.py --config "$CONFIG")
+
+echo "=== Step 11: Fitting ==="
+(cd "$DIR" && python ../../scripts/run_mlr.py --config "$CONFIG" --direction both)
+
+echo "=== Step 12: Summary ==="
+(cd "$DIR" && python ../../scripts/summary.py --config "$CONFIG")
 
 echo "=== Done ==="

@@ -2,9 +2,7 @@
 
 import json
 import logging
-import os
 import sys
-import time
 from pathlib import Path
 
 import yaml
@@ -80,9 +78,32 @@ def has_data(db: dict) -> bool:
     return db.get("identifiers") is not None
 
 
-def needs_compute(db: dict) -> bool:
-    """Return True if this method needs Gaussian computation (model_file exists)."""
-    return db.get("model_file") is not None
+def same_source_as_bank(db: dict, sb: dict) -> bool:
+    """Return True if this method's data comes from the same source as structure_bank.
+
+    When True, the method already has properties for all structure_bank molecules,
+    so no Gaussian computation is needed for supplement candidates.
+    """
+    return (
+        has_data(db)
+        and db.get("identifiers") is not None
+        and sb.get("identifiers") is not None
+        and db["identifiers"] == sb["identifiers"]
+    )
+
+
+def needs_compute(db: dict, sb: dict | None = None) -> bool:
+    """Return True if this method needs Gaussian computation for supplement.
+
+    A method needs computation if it has a model_file AND does not already
+    have data from the same source as structure_bank (which would cover all
+    structure_bank molecules).
+    """
+    if db.get("model_file") is None:
+        return False
+    if sb is not None and same_source_as_bank(db, sb):
+        return False
+    return True
 
 
 def load_gcn0_features(path: str | None = None) -> dict:
@@ -172,7 +193,6 @@ def _validate(cfg: dict):
         if field not in supp:
             raise ValueError(f"supplement missing required field: {field}")
     supp.setdefault("gcn0_per_type", None)
-    supp.setdefault("max_rounds", 3)
 
 
 def _resolve_paths(cfg: dict, config_dir: Path):
