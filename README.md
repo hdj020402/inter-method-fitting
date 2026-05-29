@@ -1,6 +1,11 @@
 # Inter-Method Fitting
 
-通过多元线性回归（MLR），建立不同量子化学计算方法之间目标量的预测模型。以 FDQC 数据库（M062X/cc-pVDZ）为基准，拟合到其他方法的对应量。
+通过多元线性回归（MLR），建立不同量子化学计算方法之间目标量的预测模型。
+以 FDQC 数据库（M062X/cc-pVDZ）为结构银行（structure bank），支持三种场景：
+
+- **场景 A**：两个方法都有预计算数据 → 完整 12 步 pipeline（含 init + merged 两轮拟合）
+- **场景 B**：仅一个方法有预计算数据 → 从 structure bank 选结构，计算后直接拟合（一轮）
+- **场景 C**：两个方法都无预计算数据 → 同上，两个方法都需要高斯计算
 
 ## Quick Start
 
@@ -16,66 +21,174 @@ CONFIG="../../configs/my_pair.yaml" DIR="fitting/my_pair" bash scripts/run_pipel
 ## Pipeline
 
 ```plain text
- 1. calc_rmsd.py           匹配两个数据库中的相同分子，计算构象 RMSD
- 2. build_features.py      构建原子计数 + GCN0 特征，生成 feature/target parquet
- 3. run_mlr.py             在不同 RMSD 阈值下进行 OLS 多元线性回归拟合
- 4. summary.py             汇总各阈值下的 MAE、RMSE、R² 指标
- 5. analyze_coverage.py    统计选定阈值下各 GCN0 特征的覆盖情况（缺失/低频）
- 6. find_candidates.py     从 FDQC 中查找含缺失/低频 GCN0 的候选结构，生成 gjf
- 7. [external]             提交 Gaussian 任务进行几何优化
- 8. filter_optimized.py    计算优化后结构与 FDQC 结构的 RMSD，筛选符合阈值的
- 9. merge_supplement.py    将补充数据合并到已有 feature/target parquet
-10. run_mlr.py             用合并后的数据重新拟合
-11. summary.py             重新汇总拟合指标
+ 1. calc_rmsd.py           场景 A：匹配两数据库的相同分子（InChI），计算构象 RMSD
+ 2. build_features.py      构建原子计数 + GCN0 特征 → feature/target parquet
+ 3. run_mlr.py             在不同 RMSD 阈值下进行 OLS 拟合（correction / prediction）
+ 4. summary.py             汇总各阈值的 MAE、RMSE、R²
+ 5. analyze_coverage.py    统计各 GCN0 特征的覆盖情况（缺失/低频）
+ 6. find_candidates.py     从 structure bank 选候选结构，为需要计算的方法生成 .gjf
+ 7. [external]             提交 Gaussian → .log 放入 supplement/outputs/<method>/
+ 8. filter_optimized.py    比较双方优化后结构 RMSD，全量追踪（含失败），追加写入
+ 9. merge_supplement.py    仅合并 status=ok 的，输出 feature_merged / target_merged
+10. analyze_coverage.py    合并后覆盖分析 → coverage/merged/
+11. run_mlr.py             用合并后数据重新拟合
+12. summary.py             最终汇总（含 correction 和 prediction 两种模式）
 ```
 
-所有脚本统一放在 `scripts/` 目录下，通过 `--config` 参数指定配置文件。
-在工作目录（如 `fitting/<pair>/`）下运行，输出文件写入当前目录。
+所有脚本通过 `--config` 参数指定 YAML 配置。在工作目录（`fitting/<pair>/`）下运行。
 
 ## 配置
 
-每个方法对一个 YAML 配置文件，放在 `configs/` 下。实际配置文件被 gitignore，
-`configs/example.yaml` 作为模板提交。
+### 主配置文件
 
-GCN0 特征定义在 `configs/gcn0_features.json`，所有方法对共享。
+每个方法对一个 YAML 配置文件，放在 `configs/` 下。实际配置文件被 gitignore，`configs/example.yaml` 作为模板提交。
+
+```yaml
+name: method_pair_name
+
+# 全局结构银行：补充数据的取材地，可配置以保持灵活性
+structure_bank:
+  level: m062x_cc-pvdz              # 计算水平（与方法 level 比较，判断是否需要高斯计算）
+  identifiers: ../data/fdqc/identifiers.parquet
+  properties: ../data/fdqc/properties.parquet
+  index_col: index
+  inchi_col: InChI
+  target_col: E
+  structure_root: /path/to/fdqc/structures/
+  structure_pattern: "xyz/fd2024_{index:012d}.xyz"
+  charge: 0
+  gcn0_index: ../data/fdqc/gcn0_index.json
+
+databases:
+  method1:
+    name: m062x_cc-pvdz
+    label: m062x
+    level: m062x_cc-pvdz           # 计算水平，经归一化（去特殊符 + 小写）后比较
+    identifiers: ../data/fdqc/identifiers.parquet    # null = 无预计算数据
+    properties: ../data/fdqc/properties.parquet       # null = 无预计算数据
+    index_col: index
+    inchi_col: InChI
+    target_col: E
+    structure_root: /path/to/db1/structures/         # identifiers 不为 null 时必填
+    structure_pattern: "xyz/fd2024_{index:012d}.xyz"
+    charge: 0
+    model_file: null                # 高斯计算模板（null = 不需要计算）
+
+  method2:
+    name: b3lyp_6-31g_d
+    label: b3lyp
+    level: b3lyp_6-31g_d
+    identifiers: ../data/pc3m/identifiers.parquet
+    properties: ../data/pc3m/properties.parquet
+    index_col: index
+    inchi_col: InChI
+    target_col: E
+    structure_root: /path/to/db2/structures/
+    structure_pattern: "xyz/{index:09d}.xyz"
+    charge: 0
+    model_file: ../fitting/<pair>/supplement/.model.gjf
+
+fitting:
+  target_columns:
+    method1_target: E_m062x          # target.parquet 中的能量列名
+    method2_target: E_b3lyp
+    method1_index: fdqc_index        # target.parquet 中的分子索引列名
+    method2_index: pc3m_index
+  thresholds: [0.001, 0.005, 0.01, 0.05]
+  mode: both                         # correction | prediction | both
+
+supplement:
+  threshold: 0.01                    # 活跃 RMSD 阈值
+  min_count: 5                       # 每个 GCN0 最少分子数
+  gcn0_per_type: null                # int 或 null（null = 从 coverage 自动 2×min）
+```
+
+**关键判断逻辑**：
+
+- `has_data(method)`：`identifiers` 不为 null → 有预计算数据
+- `same_level_as_bank(method, bank)`：method 的 `level` 与 bank 的 `level` 归一化后相等 → 可直接使用 bank 的 properties
+- `needs_compute(method, bank)`：`model_file` 不为 null 且 level 与 bank 不同 → 需要高斯计算
+
+### GCN0 特征
+
+`configs/gcn0_features.json` 定义所有方法对共享的 GCN0 特征和原子类型：
+
+```json
+{
+  "atoms": ["H", "C", "N", "O", "F"],
+  "gcn0": ["C40", "C30", "C31", ...],
+  "singletons": ["C02", "C04", "F01", "N01", "N03", "O02"]
+}
+```
+
+`singletons` 中的 GCN0 类型在补充时被排除（罕见但物理有效的），不触发额外计算。
 
 ## 项目结构
 
 ```plain text
 inter-method-fitting/
 ├── configs/
-│   ├── example.yaml                            # 配置模板（git 跟踪）
-│   ├── gcn0_features.json                      # 共享 GCN0 特征定义
-│   └── <pair>.yaml                             # 实际配置（gitignore）
-├── data/                                       # 原始数据
+│   ├── example.yaml
+│   ├── gcn0_features.json
+│   └── <pair>.yaml                              # gitignored
+├── data/                                         # 原始数据
 │   ├── fdqc/
-│   │   ├── identifiers.parquet                 # 分子索引和 InChI
-│   │   ├── properties.parquet                  # M062X/cc-pVDZ 属性
-│   │   └── gcn0_index.json                     # {GCN0: [fdqc_index]} 映射
+│   │   ├── identifiers.parquet                   # 分子索引 + InChI
+│   │   ├── properties.parquet                    # M062X/cc-pVDZ 属性
+│   │   └── gcn0_index.json                       # {GCN0: [index]} 映射
 │   ├── qm9/
 │   └── pc3m/
-├── scripts/                                    # 统一脚本
-│   ├── config_loader.py                        # YAML 配置加载与校验
-│   ├── calc_rmsd.py                            # 步骤 1
-│   ├── build_features.py                       # 步骤 2
-│   ├── run_mlr.py                              # 步骤 3, 10
-│   ├── summary.py                              # 步骤 4, 11
-│   ├── analyze_coverage.py                     # 步骤 5
-│   ├── find_candidates.py                      # 步骤 6
-│   ├── filter_optimized.py                     # 步骤 8
-│   ├── merge_supplement.py                     # 步骤 9
-│   └── run_pipeline.sh                         # 管道命令合集
-└── fitting/                                    # 各方法对的工作目录
+├── scripts/
+│   ├── config_loader.py
+│   ├── calc_rmsd.py                              # 步骤 1
+│   ├── build_features.py                         # 步骤 2
+│   ├── run_mlr.py                                # 步骤 3, 11
+│   ├── summary.py                                # 步骤 4, 12
+│   ├── analyze_coverage.py                       # 步骤 5, 10
+│   ├── find_candidates.py                        # 步骤 6
+│   ├── filter_optimized.py                       # 步骤 8
+│   ├── merge_supplement.py                       # 步骤 9
+│   └── run_pipeline.sh
+└── fitting/
     └── <method_pair>/
-        ├── rmsd.parquet                        # 步骤 1 输出
-        ├── feature.parquet                     # 步骤 2 输出
-        ├── target.parquet                      # 步骤 2 输出
-        ├── <m1>_to_<m2>/                       # 正向拟合 (步骤 3)
-        │   ├── atom/rmsd_lt_*/                 # 仅原子计数特征
-        │   └── atom_gcn0/rmsd_lt_*/            # 原子计数 + GCN0 特征
-        ├── <m2>_to_<m1>/                       # 反向拟合 (步骤 3)
-        └── supplement/                         # 补充数据中间产物
+        ├── rmsd.parquet                          # 步骤 1 输出
+        ├── feature.parquet                       # 步骤 2 输出
+        ├── target.parquet
+        ├── feature_merged.parquet                # 步骤 9 输出
+        ├── target_merged.parquet
+        ├── correction/                           # correction mode 结果
+        │   ├── <m1>_to_<m2>/
+        │   │   ├── init/                         # 初始拟合
+        │   │   │   ├── atom/rmsd_lt_*/
+        │   │   │   └── atom_gcn0/rmsd_lt_*/
+        │   │   └── merged/                       # 补充后拟合
+        │   └── <m2>_to_<m1>/
+        ├── prediction/                           # prediction mode 结果（纯结构→能量）
+        └── supplement/
+            ├── coverage/
+            │   ├── init/                         # 补充前覆盖分析
+            │   └── merged/                       # 补充后覆盖分析
+            ├── inputs/
+            │   ├── method1/                      # 需计算方法1 的 .gjf
+            │   └── method2/                      # 需计算方法2 的 .gjf
+            ├── outputs/
+            │   ├── method1/                      # 用户放置 .log 文件
+            │   └── method2/
+            ├── candidates.json                   # 多轮记录（追加不覆盖）
+            └── filter_result.parquet             # 全量追踪，含 status 列
 ```
+
+## 迭代补充
+
+`find_candidates.py` 读取 `candidates.json` 中的所有历史轮次 indices 以排除已尝试分子。
+`filter_result.parquet` 追加写入（按 round 去重），`merge_supplement.py` 仅合并 `status=ok` 的行。
+
+status 取值：
+
+- `ok`：正常完成
+- `log_miss`：找不到 .log 文件
+- `opt_fail`：Gaussian 非 Normal termination
+- `energy_fail`：无法提取能量
 
 ## 拟合结果
 
