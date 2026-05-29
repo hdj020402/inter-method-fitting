@@ -14,12 +14,17 @@ from rdkit.Chem import rdMolAlign
 from tqdm import tqdm
 from mol_conversion import MemoryConverter, set_log_level
 set_log_level("none")
-from config_loader import apply_logging_config, init_logging, log_header, load_config
+from config_loader import apply_logging_config, has_data, init_logging, log_header, load_config
 
 
 def read_structure(xyz_path: str, charge: int):
     with open(xyz_path) as f:
-        return MemoryConverter.xyz_to_rdkit_mol(f.read(), total_charge=charge)
+        xyz_string = f.read()
+        try:
+            mol = MemoryConverter.xyz_to_rdkit_mol(xyz_string, total_charge=charge)
+        except Exception as e:
+            mol = MemoryConverter.xyz_to_rdkit_mol(xyz_string)
+        return mol
 
 
 def main():
@@ -34,6 +39,11 @@ def main():
     apply_logging_config(cfg)
     m1 = cfg["databases"]["method1"]
     m2 = cfg["databases"]["method2"]
+
+    if not has_data(m1) or not has_data(m2):
+        log.error("calc_rmsd requires both methods to have pre-computed data. "
+                  "Use find_candidates + filter_optimized for scenarios without pre-computed data.")
+        return
     tc = cfg["fitting"]["target_columns"]
 
     m1_db = pd.read_parquet(m1["identifiers"], columns=[m1["index_col"], m1["inchi_col"]])
@@ -50,7 +60,6 @@ def main():
     m2_pattern = str(Path(m2["structure_root"]) / m2["structure_pattern"])
 
     result = defaultdict(list)
-    n = len(common_inchis)
     for inchi in tqdm(common_inchis):
         m1_rows = m1_db[m1_db[m1["inchi_col"]] == inchi]
         m2_rows = m2_db[m2_db[m2["inchi_col"]] == inchi]

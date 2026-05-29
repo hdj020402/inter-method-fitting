@@ -1,9 +1,12 @@
 """
-Filter optimized structures by RMSD against original FDQC structures.
+Filter optimized structures by comparing optimized geometries from both methods.
 
-Scans supplement/inputs/<task_id>/ for Gaussian log files, extracts the
-optimized geometry via log_to_xyz, computes RMSD against the original
-geometry, and parses the final SCF energy from the log.
+Handles three scenarios:
+  - has_data: read structure + energy from pre-computed parquet/XYZ
+  - needs_compute: extract optimized geometry + energy from Gaussian log
+
+RMSD is always computed between the two methods' structures (both at their
+respective optimized geometries).
 
 Usage:
     cd fitting/<method_pair>/
@@ -20,7 +23,8 @@ import pandas as pd
 from rdkit.Chem import rdMolAlign
 from gjftools import gjfdata, gauprocess
 from mol_conversion import MemoryConverter
-from config_loader import apply_logging_config, init_logging, log_header, load_config
+from config_loader import (apply_logging_config, has_data, init_logging,
+                           log_header, load_config, needs_compute)
 
 LOG_PATTERN = re.compile(r"suppl_(\d+)\.log$")
 
@@ -41,10 +45,59 @@ def build_log_index(logs_dir: Path) -> dict[int, Path]:
     return index
 
 
+def read_structure(xyz_path: str, charge: int):
+    """Read an XYZ file and return an RDKit molecule."""
+    with open(xyz_path) as f:
+        xyz_string = f.read()
+        try:
+            mol = MemoryConverter.xyz_to_rdkit_mol(xyz_string, total_charge=charge)
+        except Exception:
+            mol = MemoryConverter.xyz_to_rdkit_mol(xyz_string)
+        return mol
+
+
+def get_method_data(method_db, sb, candidate_indices, log, method_key):
+    """Pre-load data for a method.
+
+    Returns:
+        xyz_map: {index: xyz_path} (for has_data) or None
+        energy_map: {index: energy}
+        charge: int
+        log_index: {index: log_path} (for needs_compute) or None
+    """
+    charge = method_db["charge"]
+    energy_map = {}
+    xyz_map = {}
+    log_index = None
+
+    if has_data(method_db):
+        idx_col = method_db["index_col"]
+        props = pd.read_parquet(method_db["properties"],
+                                columns=[idx_col, method_db["target_col"]])
+        energy_map = dict(zip(props[idx_col], props[method_db["target_col"]]))
+        xyz_pattern = str(Path(method_db["structure_root"]) / method_db["structure_pattern"])
+        xyz_map = {idx: str(Path(xyz_pattern.format(index=idx)))
+                   for idx in candidate_indices}
+        log.info("  %s: has_data, loaded %d energies, %d structure paths",
+                 method_key, len(energy_map), len(xyz_map))
+
+    if needs_compute(method_db):
+        outputs_dir = Path("supplement") / "outputs" / method_key
+        if outputs_dir.exists():
+            log_index = build_log_index(outputs_dir)
+            log.info("  %s: needs_compute, found %d log files in %s",
+                     method_key, len(log_index), outputs_dir)
+        else:
+            log.warning("  %s: needs_compute, but outputs dir not found: %s",
+                        method_key, outputs_dir)
+            log_index = {}
+
+    return xyz_map, energy_map, charge, log_index
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", required=True)
-    parser.add_argument("--logs-dir", default="supplement/inputs")
     parser.add_argument("--candidates", default="supplement/candidates.json")
     args = parser.parse_args()
 
@@ -54,101 +107,164 @@ def main():
     cfg = load_config(args.config)
     apply_logging_config(cfg)
     tc = cfg["fitting"]["target_columns"]
-    src_key = cfg["supplement"]["source_db"]
-    src_db = cfg["databases"][src_key]
-    src_target = tc[f"{src_key}_target"]
+    sb = cfg["structure_bank"]
+    m1 = cfg["databases"]["method1"]
+    m2 = cfg["databases"]["method2"]
 
+    # Determine round number
     with open(args.candidates) as f:
-        candidates = json.load(f)
+        candidates_data = json.load(f)
+    rounds = candidates_data.get("rounds", [])
+    if not rounds:
+        log.error("No rounds found in candidates.json")
+        return
+    current_round = rounds[-1]["round"]
+    candidate_indices = set()
+    for rd in rounds:
+        candidate_indices.update(rd.get("indices", []))
+    candidate_indices = sorted(candidate_indices)
+    log.info("Round %d: %d candidate indices (%d unique across all rounds)",
+             current_round, len(rounds[-1].get("indices", [])), len(candidate_indices))
 
-    candidate_indices = candidates["indices"]
-    log.info("Candidate indices count: %d", len(candidate_indices))
+    # Load InChI from structure bank
+    sb_ids = pd.read_parquet(sb["identifiers"],
+                             columns=[sb["index_col"], sb["inchi_col"]])
+    inchi_map = dict(zip(sb_ids[sb["index_col"]], sb_ids[sb["inchi_col"]]))
 
-    xyz_pattern = str(Path(src_db["structure_root"]) / src_db["structure_pattern"])
+    # Pre-load method data
+    m1_xyz_map, m1_energy_map, m1_charge, m1_log_index = \
+        get_method_data(m1, sb, candidate_indices, log, "method1")
+    m2_xyz_map, m2_energy_map, m2_charge, m2_log_index = \
+        get_method_data(m2, sb, candidate_indices, log, "method2")
 
-    logs_dir = Path(args.logs_dir)
-    log_index = build_log_index(logs_dir)
-    log.info("Found %d log files under %s", len(log_index), logs_dir)
-
-    idx_col = src_db["index_col"]
-    inchi_col = src_db["inchi_col"]
-    src_ids = pd.read_parquet(src_db["identifiers"], columns=[idx_col, inchi_col])
-    src_props = pd.read_parquet(src_db["properties"], columns=[idx_col, src_db["target_col"]])
-    src_ids = src_ids.merge(src_props, on=idx_col)
-    inchi_map = dict(zip(src_ids[idx_col], src_ids[inchi_col]))
-    val_src_map = dict(zip(src_ids[idx_col], src_ids[src_db["target_col"]]))
-    src_index_col = tc[f"{src_key}_index"]
-    structure_charge = src_db["charge"]
+    m1_idx_col = tc["method1_index"]
+    m2_idx_col = tc["method2_index"]
+    m1_target_col = tc["method1_target"]
+    m2_target_col = tc["method2_target"]
 
     results = []
-    for fdqc_index in candidate_indices:
-        orig_xyz_path = Path(xyz_pattern.format(index=fdqc_index))
-        log_path = log_index.get(fdqc_index)
+    xyz_cache = {}  # (method_key, index) → RDKit mol
 
-        if log_path is None:
-            log.warning("  Skip fdqc_index=%d: no log file found", fdqc_index)
-            continue
-        if not orig_xyz_path.exists():
-            log.warning("  Skip fdqc_index=%d: original XYZ not found at %s", fdqc_index, orig_xyz_path)
+    for idx in candidate_indices:
+        status = "ok"
+        mols = {}
+        energies = {}
+
+        for method_key, method_db, xyz_map, energy_map, charge, log_idx in [
+            ("method1", m1, m1_xyz_map, m1_energy_map, m1_charge, m1_log_index),
+            ("method2", m2, m2_xyz_map, m2_energy_map, m2_charge, m2_log_index),
+        ]:
+            try:
+                if has_data(method_db):
+                    # Read from pre-computed data
+                    xyz_path = xyz_map.get(idx)
+                    if xyz_path is None or not Path(xyz_path).exists():
+                        status = "struct_miss"
+                        log.warning("  Skip idx=%d: %s XYZ not found", idx, method_key)
+                        break
+                    if (method_key, idx) not in xyz_cache:
+                        xyz_cache[(method_key, idx)] = read_structure(xyz_path, charge)
+                    mols[method_key] = xyz_cache[(method_key, idx)]
+                    energies[method_key] = energy_map.get(idx)
+                    if energies[method_key] is None:
+                        log.warning("  idx=%d: %s energy not found in properties", idx, method_key)
+
+                elif needs_compute(method_db):
+                    # Extract from Gaussian log
+                    log_path = log_idx.get(idx) if log_idx else None
+                    if log_path is None:
+                        status = "log_miss"
+                        log.warning("  Skip idx=%d: %s no log file found", idx, method_key)
+                        break
+
+                    with open(log_path) as f:
+                        gauf = f.readlines()
+                    if not gauprocess.get_termination(gauf):
+                        status = "opt_fail"
+                        log.warning("  Skip idx=%d: %s not Normal termination", idx, method_key)
+                        break
+
+                    opt_energy = gauprocess.get_sp_energy(gauf)
+                    if opt_energy == -1.0:
+                        log.warning("  idx=%d: %s could not extract energy", idx, method_key)
+                    energies[method_key] = opt_energy
+
+                    with tempfile.NamedTemporaryFile(suffix=".xyz", delete=False) as tmp:
+                        tmp_xyz = tmp.name
+                    try:
+                        log_to_xyz(str(log_path), tmp_xyz)
+                        mols[method_key] = read_structure(tmp_xyz, charge)
+                    finally:
+                        Path(tmp_xyz).unlink(missing_ok=True)
+
+            except Exception as e:
+                status = "error"
+                log.error("  idx=%d %s: %s", idx, method_key, e)
+                break
+
+        if status != "ok":
+            # Record failure
+            inchi = inchi_map.get(idx)
+            results.append({
+                m1_idx_col: idx,
+                m2_idx_col: idx,
+                "inchi": inchi,
+                m1_target_col: energies.get("method1"),
+                m2_target_col: energies.get("method2"),
+                "rmsd_opt": None,
+                "status": status,
+                "round": current_round,
+            })
             continue
 
+        # Compute RMSD between the two methods' optimized structures
         try:
-            with open(log_path) as f:
-                gauf = f.readlines()
-
-            if not gauprocess.get_termination(gauf):
-                log.warning("  Skip fdqc_index=%d: not Normal termination", fdqc_index)
-                continue
-
-            opt_energy = gauprocess.get_sp_energy(gauf)
-            if opt_energy == -1.0:
-                log.warning("  fdqc_index=%d: could not extract energy from log", fdqc_index)
-
-            with tempfile.NamedTemporaryFile(suffix=".xyz", delete=False) as tmp:
-                tmp_xyz = tmp.name
-            log_to_xyz(str(log_path), tmp_xyz)
-
-            with open(orig_xyz_path) as f:
-                xyz_string = f.read()
-                try:
-                    orig_mol = MemoryConverter.xyz_to_rdkit_mol(xyz_string, total_charge=structure_charge)
-                except Exception as e:
-                    orig_mol = MemoryConverter.xyz_to_rdkit_mol(xyz_string)
-            with open(tmp_xyz) as f:
-                xyz_string = f.read()
-                try:
-                    opt_mol = MemoryConverter.xyz_to_rdkit_mol(xyz_string, total_charge=structure_charge)
-                except Exception as e:
-                    opt_mol = MemoryConverter.xyz_to_rdkit_mol(xyz_string)
-
-            rmsd = rdMolAlign.GetBestRMS(orig_mol, opt_mol)
-
+            rmsd = rdMolAlign.GetBestRMS(mols["method1"], mols["method2"])
         except Exception as e:
-            log.error("  fdqc_index=%d: %s", fdqc_index, e)
-            continue
-        finally:
-            Path(tmp_xyz).unlink(missing_ok=True)
+            log.error("  idx=%d RMSD computation failed: %s", idx, e)
+            rmsd = None
+            status = "rmsd_fail"
 
-        inchi = inchi_map.get(fdqc_index)
-        val_src = val_src_map.get(fdqc_index)
-
+        inchi = inchi_map.get(idx)
         results.append({
-            src_index_col: fdqc_index,
+            m1_idx_col: idx,
+            m2_idx_col: idx,
             "inchi": inchi,
+            m1_target_col: energies.get("method1"),
+            m2_target_col: energies.get("method2"),
             "rmsd_opt": rmsd,
-            src_target: val_src,
-            "E_target": opt_energy,
+            "status": status,
+            "round": current_round,
         })
-        log.info("  fdqc_index=%d  rmsd=%.6f  E_target=%s",
-                 fdqc_index, rmsd, opt_energy)
 
-    df = pd.DataFrame(results)
-    log.info("Successfully processed: %d / %d candidates", len(df), len(candidate_indices))
+        if status == "ok":
+            log.info("  idx=%d  rmsd=%.6f  E1=%.8f  E2=%.8f",
+                     idx, rmsd, energies["method1"], energies["method2"])
 
+    # Build results DataFrame
+    new_df = pd.DataFrame(results)
+    ok_count = int((new_df["status"] == "ok").sum())
+    log.info("Round %d: %d ok / %d total", current_round, ok_count, len(new_df))
+
+    # Append to existing filter_result if present
     out_path = Path("supplement/filter_result.parquet")
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    df.to_parquet(out_path)
-    log.info("Saved to %s", out_path)
+    if out_path.exists():
+        existing = pd.read_parquet(out_path)
+        # Remove rows from this round if re-running, then concat
+        existing = existing[existing["round"] != current_round]
+        merged = pd.concat([existing, new_df], ignore_index=True)
+        merged.to_parquet(out_path)
+        log.info("Appended to %s: %d total rows (%d rounds)",
+                 out_path, len(merged), merged["round"].nunique())
+    else:
+        new_df.to_parquet(out_path)
+        log.info("Saved to %s (%d rows)", out_path, len(new_df))
+
+    # Status breakdown
+    for st in new_df["status"].unique():
+        cnt = int((new_df["status"] == st).sum())
+        log.info("  status=%s: %d", st, cnt)
 
 
 if __name__ == "__main__":

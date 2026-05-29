@@ -3,6 +3,8 @@ Build feature and target parquet files for supplement data, and merge with
 existing data. Outputs feature_merged.parquet and target_merged.parquet
 (never overwrites the original files).
 
+Only rows with status="ok" in filter_result.parquet are included.
+
 Usage:
     cd fitting/<method_pair>/
     python ../../scripts/merge_supplement.py --config ../../configs/<pair>.yaml
@@ -39,8 +41,6 @@ def get_gcn0_counts(gcn0: list) -> defaultdict[str, int]:
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", required=True)
-    parser.add_argument("--supp-target-col", default="E_target",
-                        help="Column in filter_result.parquet for the target method value")
     parser.add_argument("--filter-result", default="supplement/filter_result.parquet")
     parser.add_argument("--gcn0-features", default=None)
     args = parser.parse_args()
@@ -55,39 +55,39 @@ def main():
     gcn0_list = feat["gcn0"]
     atom_list = feat["atoms"]
 
-    src_key = cfg["supplement"]["source_db"]
-    src_target = tc[f"{src_key}_target"]
-    other_key = "method2" if src_key == "method1" else "method1"
-    other_target = tc[f"{other_key}_target"]
-
-    # 1. Read filter result
+    # 1. Read filter result, keep only status=ok
     supp_df = pd.read_parquet(args.filter_result)
-    log.info("Total candidates in filter result: %d", len(supp_df))
+    total = len(supp_df)
+    supp_df = supp_df[supp_df["status"] == "ok"].reset_index(drop=True)
+    log.info("filter_result: %d total, %d with status=ok", total, len(supp_df))
 
     if len(supp_df) == 0:
-        log.warning("No candidates in filter result. Nothing to merge.")
-        return
-
-    if args.supp_target_col not in supp_df.columns:
-        log.error("Column '%s' not found. Available: %s",
-                   args.supp_target_col, list(supp_df.columns))
-        return
-    if src_target not in supp_df.columns:
-        log.error("Column '%s' not found. Available: %s",
-                   src_target, list(supp_df.columns))
+        log.warning("No rows with status=ok. Nothing to merge.")
         return
 
     # 2. Determine target column structure from existing or fallback
+    m1_idx_col = tc["method1_index"]
+    m2_idx_col = tc["method2_index"]
+    m1_target = tc["method1_target"]
+    m2_target = tc["method2_target"]
+
     if Path("target.parquet").exists():
         existing_target = pd.read_parquet("target.parquet")
         target_columns = list(existing_target.columns)
         log.info("Existing target columns: %s", target_columns)
     else:
         target_columns = [
-            "inchi", tc["method1_index"], tc["method2_index"], "rmsd",
-            tc["method1_target"], tc["method2_target"],
+            "inchi", m1_idx_col, m2_idx_col, "rmsd",
+            m1_target, m2_target,
         ]
         log.info("No existing target.parquet, using fallback columns: %s", target_columns)
+
+    # Verify required columns exist in filter_result
+    for col in [m1_target, m2_target, "inchi", "rmsd_opt"]:
+        if col not in supp_df.columns:
+            log.error("Column '%s' not found in filter_result. Available: %s",
+                       col, list(supp_df.columns))
+            return
 
     # 3. Build supplement features and targets
     feature_columns = atom_list + gcn0_list
@@ -125,12 +125,14 @@ def main():
                     target_row[col] = inchi
                 elif col == "rmsd":
                     target_row[col] = float(row["rmsd_opt"])
-                elif col == src_target:
-                    target_row[col] = float(row[src_target])
-                elif col == other_target:
-                    target_row[col] = float(row[args.supp_target_col])
-                elif col.endswith("_index"):
-                    target_row[col] = int(row.get(col, -1))
+                elif col == m1_target:
+                    target_row[col] = float(row[m1_target])
+                elif col == m2_target:
+                    target_row[col] = float(row[m2_target])
+                elif col == m1_idx_col:
+                    target_row[col] = int(row.get(m1_idx_col, -1))
+                elif col == m2_idx_col:
+                    target_row[col] = int(row.get(m2_idx_col, -1))
                 else:
                     target_row[col] = None
             t_writer.append(target_row)

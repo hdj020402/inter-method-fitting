@@ -4,22 +4,37 @@
 
 name: method_pair_name
 
+# ── Global structure bank (source of initial geometries for supplement) ──
+structure_bank:
+  identifiers: ../data/fdqc/identifiers.parquet
+  properties: ../data/fdqc/properties.parquet
+  index_col: index
+  inchi_col: InChI
+  target_col: E
+  structure_root: /path/to/fdqc/structures/
+  structure_pattern: "xyz/fd2024_{index:012d}.xyz"
+  charge: 0
+  gcn0_index: ../data/fdqc/gcn0_index.json
+
 databases:
   method1:
-    name: method1_label               # e.g. m062x_cc-pvdz
-    label: m1                         # short label for directory naming; defaults to name
+    name: method1_name                  # e.g. m062x_cc-pvdz
+    label: m1                           # short label for directory naming
+    # --- Pre-computed data (set to null if this method has no data) ---
     identifiers: ../data/db1/identifiers.parquet
     properties: ../data/db1/properties.parquet
     index_col: index
     inchi_col: InChI
-    target_col: E                     # column in properties.parquet for the fitted quantity
+    target_col: E                       # column in properties.parquet
     structure_root: /path/to/db1/structures/
     structure_pattern: "xyz/prefix_{index:012d}.xyz"
     charge: 0
+    # --- Gaussian template for supplement computation (null = no computation) ---
+    model_file: null                    # set to .gjf path if this method needs Gaussian
 
   method2:
-    name: method2_label               # e.g. b3lyp_6-31g_d
-    label: m2                         # short label for directory naming; defaults to name
+    name: method2_name                  # e.g. b3lyp_6-31g_d
+    label: m2
     identifiers: ../data/db2/identifiers.parquet
     properties: ../data/db2/properties.parquet
     index_col: index
@@ -28,14 +43,16 @@ databases:
     structure_root: /path/to/db2/structures/
     structure_pattern: "xyz/prefix_{index:09d}.xyz"
     charge: 0
+    model_file: ../fitting/method_pair_name/supplement/.model_method2.gjf
 
 fitting:
   target_columns:
-    method1_target: E_method1_label   # column name in target.parquet
-    method2_target: E_method2_label
-    method1_index: db1_index          # column name in target.parquet for method1 molecule index
+    method1_target: E_method1           # column name in target.parquet
+    method2_target: E_method2
+    method1_index: db1_index
     method2_index: db2_index
   thresholds: [0.001, 0.005, 0.01, 0.05]
+  mode: both                            # correction | prediction | both
 
 # Optional: override log levels. Defaults: file=DEBUG, console=INFO.
 # logging:
@@ -43,8 +60,7 @@ fitting:
 #   console: WARNING
 
 supplement:
-  source_db: method1                  # which database to pull candidate structures from
-  model_file: supplement/.model.gjf   # Gaussian calculation template
-  gcn0_index: ../data/fdqc/gcn0_index.json
-  threshold: 0.01
-  min_count: 5
+  threshold: 0.01                       # active RMSD threshold for supplement
+  min_count: 5                          # minimum molecules per GCN0
+  gcn0_per_type: null                   # int or null (null = auto 2x min well-covered)
+  max_rounds: 3                         # max supplement iterations

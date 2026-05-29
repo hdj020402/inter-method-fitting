@@ -75,6 +75,16 @@ def log_header(log: logging.Logger, step: str, config_path: str):
     log.info(line)
 
 
+def has_data(db: dict) -> bool:
+    """Return True if this method has pre-computed data (identifiers file exists)."""
+    return db.get("identifiers") is not None
+
+
+def needs_compute(db: dict) -> bool:
+    """Return True if this method needs Gaussian computation (model_file exists)."""
+    return db.get("model_file") is not None
+
+
 def load_gcn0_features(path: str | None = None) -> dict:
     """Load GCN0 features from JSON. Defaults to configs/gcn0_features.json."""
     if path is None:
@@ -105,18 +115,45 @@ def load_config(path: str) -> dict:
 
 
 def _validate(cfg: dict):
-    for key in ("name", "databases", "fitting", "supplement"):
+    for key in ("name", "structure_bank", "databases", "fitting", "supplement"):
         if key not in cfg:
             raise ValueError(f"Config missing required key: {key}")
 
+    # --- structure_bank ---
+    sb = cfg["structure_bank"]
+    for field in ("identifiers", "properties", "index_col", "inchi_col",
+                   "target_col", "structure_root", "structure_pattern",
+                   "charge", "gcn0_index"):
+        if field not in sb:
+            raise ValueError(f"structure_bank missing required field: {field}")
+
+    # --- databases ---
+    has_any = False
     for db_key in ("method1", "method2"):
         db = cfg["databases"].get(db_key, {})
-        for field in ("name", "identifiers", "properties", "index_col",
-                       "inchi_col", "target_col", "structure_root",
-                       "structure_pattern", "charge"):
+        for field in ("name", "index_col", "inchi_col", "target_col", "charge"):
             if field not in db:
                 raise ValueError(f"databases.{db_key} missing required field: {field}")
+        # identifiers/properties can be null (no pre-computed data)
+        # model_file can be null (no computation needed)
+        # structure_root/structure_pattern are required if has_data
+        if db.get("identifiers") is not None:
+            for field in ("structure_root", "structure_pattern"):
+                if field not in db or db[field] is None:
+                    raise ValueError(
+                        f"databases.{db_key}.{field} required when identifiers is set")
+        if has_data(db) or needs_compute(db):
+            has_any = True
+        # label defaults to name
+        db.setdefault("label", db["name"])
+        db.setdefault("model_file", None)
 
+    if not has_any:
+        raise ValueError(
+            "At least one method must have identifiers (pre-computed data) "
+            "or model_file (needs computation)")
+
+    # --- fitting ---
     tc = cfg["fitting"].get("target_columns", {})
     for col in ("method1_target", "method2_target",
                 "method1_index", "method2_index"):
@@ -124,30 +161,44 @@ def _validate(cfg: dict):
             raise ValueError(f"fitting.target_columns missing required field: {col}")
     if "thresholds" not in cfg["fitting"]:
         raise ValueError("fitting missing required key: thresholds")
+    mode = cfg["fitting"].get("mode", "both")
+    if mode not in ("correction", "prediction", "both"):
+        raise ValueError(f"fitting.mode must be correction/prediction/both, got: {mode}")
+    cfg["fitting"].setdefault("mode", "both")
 
+    # --- supplement ---
     supp = cfg.get("supplement", {})
-    for field in ("source_db", "gcn0_index", "threshold", "min_count"):
+    for field in ("threshold", "min_count"):
         if field not in supp:
             raise ValueError(f"supplement missing required field: {field}")
-    if supp["source_db"] not in ("method1", "method2"):
-        raise ValueError(f"supplement.source_db must be 'method1' or 'method2'")
+    supp.setdefault("gcn0_per_type", None)
+    supp.setdefault("max_rounds", 3)
 
 
 def _resolve_paths(cfg: dict, config_dir: Path):
     """Resolve relative paths against the config file's directory."""
-    def resolve(path_str: str) -> str:
+
+    def resolve(path_str: str | None) -> str | None:
+        if path_str is None:
+            return None
         p = Path(path_str)
         if p.is_absolute():
             return str(p)
         return str((config_dir / p).resolve())
 
+    # structure_bank
+    sb = cfg["structure_bank"]
+    sb["identifiers"] = resolve(sb["identifiers"])
+    sb["properties"] = resolve(sb["properties"])
+    sb["gcn0_index"] = resolve(sb["gcn0_index"])
+    sb["structure_root"] = str(Path(sb["structure_root"]))
+
+    # databases
     for db_key in ("method1", "method2"):
         db = cfg["databases"][db_key]
-        db["identifiers"] = resolve(db["identifiers"])
-        db["properties"] = resolve(db["properties"])
-        db["structure_root"] = str(Path(db["structure_root"]))
-
-    supp = cfg["supplement"]
-    supp["gcn0_index"] = resolve(supp["gcn0_index"])
-    if "model_file" in supp and supp["model_file"]:
-        supp["model_file"] = resolve(supp["model_file"])
+        db["identifiers"] = resolve(db.get("identifiers"))
+        db["properties"] = resolve(db.get("properties"))
+        if db.get("model_file"):
+            db["model_file"] = resolve(db["model_file"])
+        if db.get("structure_root"):
+            db["structure_root"] = str(Path(db["structure_root"]))

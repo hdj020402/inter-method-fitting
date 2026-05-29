@@ -1,9 +1,12 @@
 """
-Find FDQC candidate structures containing missing or low-frequency GCN0 features,
-and generate Gaussian input files (.gjf) for external geometry optimization.
+Find candidate structures from the structure bank containing missing or
+low-frequency GCN0 features, and generate Gaussian input files (.gjf) for
+external geometry optimization.
 
-The number of candidates per GCN0 is auto-determined as 2x the minimum molecule
-count among well-covered GCN0s in the coverage.json.
+Supports multiple methods that need computation — .gjf files go into
+supplement/inputs/<method_key>/ subdirectories.
+
+Iteration-safe: reads candidates.json to exclude previously tried indices.
 
 Usage:
     cd fitting/<method_pair>/
@@ -15,7 +18,8 @@ import json
 from pathlib import Path
 
 from gjftools import gjfdata
-from config_loader import apply_logging_config, init_logging, log_header, load_config, load_gcn0_features
+from config_loader import (apply_logging_config, init_logging, log_header,
+                           load_config, load_gcn0_features, needs_compute)
 
 
 def xyz_to_gjf(xyz_file: str, model_file: str, gjf_file: str):
@@ -51,75 +55,127 @@ def main():
     apply_logging_config(cfg)
     feat = load_gcn0_features()
     singletons = set(feat["singletons"])
+    all_gcn0s = feat["gcn0"]
 
-    active_thr = cfg["supplement"]["threshold"]
-    thr_tag = f"rmsd_lt_{active_thr}".replace(".", "p")
-    coverage_path = f"supplement/coverage/init/{thr_tag}.json"
+    # Determine which methods need Gaussian computation
+    compute_methods = []
+    for db_key in ("method1", "method2"):
+        db = cfg["databases"][db_key]
+        if needs_compute(db):
+            compute_methods.append((db_key, db))
 
-    model_file = cfg["supplement"]["model_file"]
-    gcn0_index_path = cfg["supplement"]["gcn0_index"]
-    src_db = cfg["databases"][cfg["supplement"]["source_db"]]
-    xyz_pattern = str(Path(src_db["structure_root"]) / src_db["structure_pattern"])
+    if not compute_methods:
+        log.error("No method has model_file set — nothing to compute.")
+        return
+    log.info("Methods needing computation: %s",
+             [k for k, _ in compute_methods])
 
-    with open(coverage_path) as f:
-        coverage = json.load(f)
+    # Determine gcn0_per_type and target GCN0s
+    gcn0_per_type = cfg["supplement"]["gcn0_per_type"]
+    target_gcn0s = []
 
-    num_per_gcn0 = auto_num_per_gcn0(coverage)
-    log.info("Auto num_per_gcn0 = %d (2x min well-covered count)", num_per_gcn0)
+    if gcn0_per_type is None:
+        active_thr = cfg["supplement"]["threshold"]
+        thr_tag = f"rmsd_lt_{active_thr}".replace(".", "p")
+        coverage_path = Path("supplement/coverage/init") / f"{thr_tag}.json"
+        if coverage_path.exists():
+            with open(coverage_path) as f:
+                coverage = json.load(f)
+            gcn0_per_type = auto_num_per_gcn0(coverage)
+            target_gcn0s = coverage["supplement_missing"] + coverage["supplement_low"]
+            log.info("gcn0_per_type auto-calculated: %d (2x min well-covered)", gcn0_per_type)
+            log.info("Target GCN0s from coverage (%d): %s", len(target_gcn0s), target_gcn0s)
+        else:
+            log.error("No coverage data at %s and gcn0_per_type not set. "
+                      "Cannot determine supplement targets.", coverage_path)
+            return
+    else:
+        target_gcn0s = [g for g in all_gcn0s if g not in singletons]
+        log.info("gcn0_per_type from config: %d", gcn0_per_type)
+        log.info("Target GCN0s (all non-singleton, %d): %s", len(target_gcn0s), target_gcn0s)
 
-    target_gcn0s = coverage["supplement_missing"] + coverage["supplement_low"]
-    log.info("Target GCN0s (%d): %s", len(target_gcn0s), target_gcn0s)
+    # Load previously tried indices
+    candidates_path = Path("supplement/candidates.json")
+    tried_indices = set()
+    old_rounds = []
+    if candidates_path.exists():
+        with open(candidates_path) as f:
+            old_data = json.load(f)
+        old_rounds = old_data.get("rounds", [])
+        for rd in old_rounds:
+            tried_indices.update(rd.get("indices", []))
+        log.info("Previously tried indices: %d (from %d rounds)",
+                 len(tried_indices), len(old_rounds))
+    round_num = len(old_rounds) + 1
 
+    # Load GCN0 index from structure bank
+    gcn0_index_path = cfg["structure_bank"]["gcn0_index"]
     with open(gcn0_index_path) as f:
         gcn0_index = json.load(f)
 
-    gjf_dst_dir = Path("supplement/inputs")
-    gjf_dst_dir = Path("supplement/inputs")
-    gjf_dst_dir.mkdir(parents=True, exist_ok=True)
+    # Structure bank XYZ pattern
+    sb = cfg["structure_bank"]
+    xyz_pattern = str(Path(sb["structure_root"]) / sb["structure_pattern"])
 
+    # Select candidates, excluding tried
     candidates = {}
-    indices = set()
+    all_indices = set()
 
     for gcn0 in target_gcn0s:
         if gcn0 not in gcn0_index:
             log.warning("  %s not found in gcn0_index.json", gcn0)
             continue
-        available = gcn0_index[gcn0]
-        selected = available[:num_per_gcn0]
+        available = [i for i in gcn0_index[gcn0] if i not in tried_indices]
+        selected = available[:gcn0_per_type]
         candidates[gcn0] = selected
+        all_indices.update(selected)
 
-        for fdqc_index in selected:
-            gjf_path = gjf_dst_dir / f"suppl_{fdqc_index:012d}.gjf"
+    log.info("Selected %d unique candidate indices for round %d", len(all_indices), round_num)
+
+    # Generate .gjf for each compute method
+    for method_key, method_db in compute_methods:
+        gjf_dir = Path("supplement") / "inputs" / method_key
+        gjf_dir.mkdir(parents=True, exist_ok=True)
+        model_file = method_db["model_file"]
+        generated = 0
+
+        for idx in sorted(all_indices):
+            gjf_path = gjf_dir / f"suppl_{idx:012d}.gjf"
             if gjf_path.exists():
-                indices.add(fdqc_index)
                 continue
-            xyz_path = Path(xyz_pattern.format(index=fdqc_index))
+            xyz_path = Path(xyz_pattern.format(index=idx))
             if not xyz_path.exists():
                 log.warning("  XYZ not found: %s", xyz_path)
                 continue
             try:
                 xyz_to_gjf(str(xyz_path), model_file, str(gjf_path))
-                indices.add(fdqc_index)
+                generated += 1
             except Exception as e:
-                log.error("  fdqc_index=%d: %s", fdqc_index, e)
+                log.error("  idx=%d: %s", idx, e)
 
-        cnt = sum(1 for i in selected if i in indices)
-        log.info("  %s: %d/%d gjf generated (%s)",
-                 gcn0, cnt, len(selected),
-                 "singleton" if gcn0 in singletons else f"target {num_per_gcn0}")
+        log.info("  %s: %d .gjf files in %s", method_key, generated, gjf_dir)
 
-    log.info("Total .gjf files generated: %d in %s", len(indices), gjf_dst_dir)
+    total_gjf = sum(1 for d in [Path("supplement/inputs") / k
+                                for k, _ in compute_methods]
+                    if d.exists() for _ in d.iterdir())
+    log.info("Total .gjf files: %d", sum(
+        len(list((Path("supplement/inputs") / k).glob("*.gjf")))
+        for k, _ in compute_methods
+        if (Path("supplement/inputs") / k).exists()
+    ))
 
-    out = {
-        "num_per_gcn0": num_per_gcn0,
+    # Write candidates.json (rounds-based append)
+    new_round = {
+        "round": round_num,
+        "num_per_gcn0": gcn0_per_type,
         "target_gcn0s": target_gcn0s,
         "candidates": candidates,
-        "indices": sorted(indices),
+        "indices": sorted(all_indices),
     }
-    out_path = Path("supplement/candidates.json")
-    with open(out_path, "w") as f:
-        json.dump(out, f, indent=2)
-    log.info("Saved to %s", out_path)
+    old_rounds.append(new_round)
+    with open(candidates_path, "w") as f:
+        json.dump({"rounds": old_rounds}, f, indent=2)
+    log.info("Saved round %d to %s", round_num, candidates_path)
 
 
 if __name__ == "__main__":
