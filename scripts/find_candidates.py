@@ -69,13 +69,13 @@ def main():
             compute_methods.append((db_key, db))
         elif db.get("model_file") and same_method_as_bank(db, sb):
             log.info("%s: model_file ignored (method matches structure_bank: %s)",
-                     db_key, db["method"])
+                     db.get("label", db["name"]), db["method"])
 
     if not compute_methods:
         log.error("No method needs Gaussian computation for supplement.")
         return
     log.info("Methods needing computation: %s",
-             [k for k, _ in compute_methods])
+             [db.get("label", db["name"]) for _, db in compute_methods])
 
     # Determine gcn0_per_type and target GCN0s
     gcn0_per_type = cfg["supplement"]["gcn0_per_type"]
@@ -160,7 +160,8 @@ def main():
             except Exception as e:
                 log.error("  idx=%d: %s", idx, e)
 
-        log.info("  %s: %d .gjf files in %s", method_key, generated, gjf_dir)
+        log.info("  %s: %d .gjf files in %s",
+                 method_db.get("label", method_db["name"]), generated, gjf_dir)
 
     # Write candidates.json (rounds-based append)
     new_round = {

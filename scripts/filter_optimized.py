@@ -73,6 +73,7 @@ def get_method_data(method_db, sb, candidate_indices, log, method_key):
     energy_map = {}
     xyz_map = {}
     log_index = None
+    display = method_db.get("label", method_db["name"])
 
     if has_data(method_db):
         idx_col = method_db["index_col"]
@@ -83,7 +84,7 @@ def get_method_data(method_db, sb, candidate_indices, log, method_key):
         xyz_map = {idx: str(Path(xyz_pattern.format(index=idx)))
                    for idx in candidate_indices}
         log.info("  %s: has_data, loaded %d energies, %d structure paths",
-                 method_key, len(energy_map), len(xyz_map))
+                 display, len(energy_map), len(xyz_map))
 
     elif sb is not None and same_method_as_bank(method_db, sb):
         # Method has the same computational level as structure_bank —
@@ -94,18 +95,18 @@ def get_method_data(method_db, sb, candidate_indices, log, method_key):
         xyz_pattern = str(Path(sb["structure_root"]) / sb["structure_pattern"])
         xyz_map = {idx: str(Path(xyz_pattern.format(index=idx)))
                    for idx in candidate_indices}
-        log.info("  %s: level matches structure_bank, using bank data (%d energies)",
-                 method_key, len(energy_map))
+        log.info("  %s: method matches structure_bank, using bank data (%d energies)",
+                 display, len(energy_map))
 
     if needs_compute(method_db, sb):
         outputs_dir = Path("supplement") / "outputs" / method_key
         if outputs_dir.exists():
             log_index = build_log_index(outputs_dir)
             log.info("  %s: needs_compute, found %d log files in %s",
-                     method_key, len(log_index), outputs_dir)
+                     display, len(log_index), outputs_dir)
         else:
             log.warning("  %s: needs_compute, but outputs dir not found: %s",
-                        method_key, outputs_dir)
+                        display, outputs_dir)
             log_index = {}
 
     return xyz_map, energy_map, charge, log_index
@@ -162,9 +163,11 @@ def main():
         mols = {}
         energies = {}
 
-        for method_key, method_db, xyz_map, energy_map, charge, log_idx in [
-            ("method1", m1, m1_xyz_map, m1_energy_map, m1_charge, m1_log_index),
-            ("method2", m2, m2_xyz_map, m2_energy_map, m2_charge, m2_log_index),
+        for method_key, method_db, xyz_map, energy_map, charge, log_idx, display in [
+            ("method1", m1, m1_xyz_map, m1_energy_map, m1_charge, m1_log_index,
+             m1.get("label", m1["name"])),
+            ("method2", m2, m2_xyz_map, m2_energy_map, m2_charge, m2_log_index,
+             m2.get("label", m2["name"])),
         ]:
             try:
                 if has_data(method_db):
@@ -172,33 +175,33 @@ def main():
                     xyz_path = xyz_map.get(idx)
                     if xyz_path is None or not Path(xyz_path).exists():
                         status = "struct_miss"
-                        log.warning("  Skip idx=%d: %s XYZ not found", idx, method_key)
+                        log.warning("  Skip idx=%d: %s XYZ not found", idx, display)
                         break
                     if (method_key, idx) not in xyz_cache:
                         xyz_cache[(method_key, idx)] = read_structure(xyz_path, charge)
                     mols[method_key] = xyz_cache[(method_key, idx)]
                     energies[method_key] = energy_map.get(idx)
                     if energies[method_key] is None:
-                        log.warning("  idx=%d: %s energy not found in properties", idx, method_key)
+                        log.warning("  idx=%d: %s energy not found in properties", idx, display)
 
                 elif needs_compute(method_db, sb):
                     # Extract from Gaussian log
                     log_path = log_idx.get(idx) if log_idx else None
                     if log_path is None:
                         status = "log_miss"
-                        log.warning("  Skip idx=%d: %s no log file found", idx, method_key)
+                        log.warning("  Skip idx=%d: %s no log file found", idx, display)
                         break
 
                     with open(log_path) as f:
                         gauf = f.readlines()
                     if not gauprocess.get_termination(gauf):
                         status = "opt_fail"
-                        log.warning("  Skip idx=%d: %s not Normal termination", idx, method_key)
+                        log.warning("  Skip idx=%d: %s not Normal termination", idx, display)
                         break
 
                     opt_energy = gauprocess.get_sp_energy(gauf)
                     if opt_energy == -1.0:
-                        log.warning("  idx=%d: %s could not extract energy", idx, method_key)
+                        log.warning("  idx=%d: %s could not extract energy", idx, display)
                     energies[method_key] = opt_energy
 
                     with tempfile.NamedTemporaryFile(suffix=".xyz", delete=False) as tmp:
@@ -211,7 +214,7 @@ def main():
 
             except Exception as e:
                 status = "error"
-                log.error("  idx=%d %s: %s", idx, method_key, e)
+                log.error("  idx=%d %s: %s", idx, display, e)
                 break
 
         if status != "ok":
