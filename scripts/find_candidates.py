@@ -141,7 +141,7 @@ def main():
 
     # Generate .gjf for each compute method
     for method_key, method_db in compute_methods:
-        gjf_dir = Path("supplement") / "inputs" / method_key
+        gjf_dir = Path("supplement") / "inputs" / method_db.get("label", method_db["name"])
         gjf_dir.mkdir(parents=True, exist_ok=True)
         model_file = method_db["model_file"]
         generated = 0
