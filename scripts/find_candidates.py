@@ -47,6 +47,7 @@ def auto_num_per_gcn0(coverage: dict) -> int:
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", required=True)
+    parser.add_argument("--gcn0-features", default=None)
     args = parser.parse_args()
 
     log = init_logging()
@@ -54,7 +55,7 @@ def main():
 
     cfg = load_config(args.config)
     apply_logging_config(cfg)
-    feat = load_gcn0_features(cfg.get("gcn0_features"))
+    feat = load_gcn0_features(args.gcn0_features or cfg.get("gcn0_features"))
     singletons = set(feat["singletons"])
     all_gcn0s = feat["gcn0"]
     sb = cfg["structure_bank"]
