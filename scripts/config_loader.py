@@ -74,8 +74,8 @@ def log_header(log: logging.Logger, step: str, config_path: str):
     log.info(line)
 
 
-def _normalize_level(label: str) -> str:
-    """Normalize a computational level label for comparison.
+def _normalize_method(label: str) -> str:
+    """Normalize a computational method label for comparison.
 
     Strips non-alphanumeric characters and lowercases.
     "M062X/cc-pVDZ" and "m062x_cc-pvdz" both normalize to "m062xccpvdz".
@@ -88,27 +88,26 @@ def has_data(db: dict) -> bool:
     return db.get("identifiers") is not None
 
 
-def same_level_as_bank(db: dict, sb: dict) -> bool:
-    """Return True if this method's computational level matches structure_bank's.
+def same_method_as_bank(db: dict, sb: dict) -> bool:
+    """Return True if this method's computational method matches structure_bank's.
 
     Comparison is done after normalizing (lowercase, strip non-alphanumeric),
     so "M062X/cc-pVDZ" and "m062x_cc-pvdz" are considered equal.
     """
-    if "level" not in db or "level" not in sb:
+    if "method" not in db or "method" not in sb:
         return False
-    return _normalize_level(db["level"]) == _normalize_level(sb["level"])
+    return _normalize_method(db["method"]) == _normalize_method(sb["method"])
 
 
 def needs_compute(db: dict, sb: dict | None = None) -> bool:
     """Return True if this method needs Gaussian computation for supplement.
 
     A method needs computation if it has a model_file AND its computational
-    level differs from structure_bank's level (otherwise bank properties can
-    be used directly).
+    method differs from structure_bank's (otherwise bank data can be used directly).
     """
     if db.get("model_file") is None:
         return False
-    if sb is not None and same_level_as_bank(db, sb):
+    if sb is not None and same_method_as_bank(db, sb):
         return False
     return True
 
@@ -149,7 +148,7 @@ def _validate(cfg: dict):
 
     # --- structure_bank ---
     sb = cfg["structure_bank"]
-    for field in ("level", "identifiers", "properties", "index_col", "inchi_col",
+    for field in ("method", "identifiers", "properties", "index_col", "inchi_col",
                    "target_col", "structure_root", "structure_pattern",
                    "charge", "gcn0_index"):
         if field not in sb:
@@ -159,7 +158,7 @@ def _validate(cfg: dict):
     has_any = False
     for db_key in ("method1", "method2"):
         db = cfg["databases"].get(db_key, {})
-        for field in ("name", "level", "index_col", "inchi_col", "target_col", "charge"):
+        for field in ("name", "method", "index_col", "inchi_col", "target_col", "charge"):
             if field not in db:
                 raise ValueError(f"databases.{db_key} missing required field: {field}")
         # identifiers/properties can be null (no pre-computed data)

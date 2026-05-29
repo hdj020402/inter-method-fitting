@@ -20,7 +20,7 @@ from pathlib import Path
 from gjftools import gjfdata
 from config_loader import (apply_logging_config, init_logging, log_header,
                            load_config, load_gcn0_features, needs_compute,
-                           same_level_as_bank)
+                           same_method_as_bank)
 
 
 def xyz_to_gjf(xyz_file: str, model_file: str, gjf_file: str):
@@ -67,9 +67,9 @@ def main():
         db = cfg["databases"][db_key]
         if needs_compute(db, sb):
             compute_methods.append((db_key, db))
-        elif db.get("model_file") and same_level_as_bank(db, sb):
-            log.info("%s: model_file ignored (level matches structure_bank: %s)",
-                     db_key, db["level"])
+        elif db.get("model_file") and same_method_as_bank(db, sb):
+            log.info("%s: model_file ignored (method matches structure_bank: %s)",
+                     db_key, db["method"])
 
     if not compute_methods:
         log.error("No method needs Gaussian computation for supplement.")

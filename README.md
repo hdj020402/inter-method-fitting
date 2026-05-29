@@ -48,7 +48,7 @@ name: method_pair_name
 
 # 全局结构银行：补充数据的取材地，可配置以保持灵活性
 structure_bank:
-  level: m062x_cc-pvdz              # 计算水平（与方法 level 比较，判断是否需要高斯计算）
+  method: m062x_cc-pvdz              # 计算方法（与各 method 的 method 字段比较，判断是否需要高斯计算）
   identifiers: ../data/fdqc/identifiers.parquet
   properties: ../data/fdqc/properties.parquet
   index_col: index
@@ -63,7 +63,7 @@ databases:
   method1:
     name: m062x_cc-pvdz
     label: m062x
-    level: m062x_cc-pvdz           # 计算水平，经归一化（去特殊符 + 小写）后比较
+    method: m062x_cc-pvdz           # 计算方法，经归一化（去特殊符 + 小写）后比较
     identifiers: ../data/fdqc/identifiers.parquet    # null = 无预计算数据
     properties: ../data/fdqc/properties.parquet       # null = 无预计算数据
     index_col: index
@@ -77,7 +77,7 @@ databases:
   method2:
     name: b3lyp_6-31g_d
     label: b3lyp
-    level: b3lyp_6-31g_d
+    method: b3lyp_6-31g_d
     identifiers: ../data/pc3m/identifiers.parquet
     properties: ../data/pc3m/properties.parquet
     index_col: index
@@ -106,8 +106,8 @@ supplement:
 **关键判断逻辑**：
 
 - `has_data(method)`：`identifiers` 不为 null → 有预计算数据
-- `same_level_as_bank(method, bank)`：method 的 `level` 与 bank 的 `level` 归一化后相等 → 可直接使用 bank 的 properties
-- `needs_compute(method, bank)`：`model_file` 不为 null 且 level 与 bank 不同 → 需要高斯计算
+- `same_method_as_bank(method, bank)`：method 的 `method` 字段与 bank 的 `method` 字段归一化后相等 → 可直接使用 bank 的 properties
+- `needs_compute(method, bank)`：`model_file` 不为 null 且 method 与 bank 不同 → 需要高斯计算
 
 ### GCN0 特征
 

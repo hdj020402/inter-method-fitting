@@ -6,7 +6,7 @@ name: method_pair_name
 
 # ── Global structure bank (source of initial geometries for supplement) ──
 structure_bank:
-  level: m062x_cc-pvdz                # computational level (for comparison with methods)
+  method: m062x_cc-pvdz               # computational method (for comparison with methods)
   identifiers: ../data/fdqc/identifiers.parquet
   properties: ../data/fdqc/properties.parquet
   index_col: index
@@ -21,7 +21,7 @@ databases:
   method1:
     name: method1_name                  # e.g. m062x_cc-pvdz
     label: m1                           # short label for directory naming
-    level: m062x_cc-pvdz                # computational level (normalized for comparison)
+    method: m062x_cc-pvdz                # computational method (normalized for comparison)
     # --- Pre-computed data (set to null if this method has no data) ---
     identifiers: ../data/db1/identifiers.parquet
     properties: ../data/db1/properties.parquet
@@ -37,7 +37,7 @@ databases:
   method2:
     name: method2_name                  # e.g. b3lyp_6-31g_d
     label: m2
-    level: b3lyp_6-31g_d                # computational level (normalized for comparison)
+    method: b3lyp_6-31g_d                # computational method (normalized for comparison)
     identifiers: ../data/db2/identifiers.parquet
     properties: ../data/db2/properties.parquet
     index_col: index

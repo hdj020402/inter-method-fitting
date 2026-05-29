@@ -25,7 +25,7 @@ from gjftools import gjfdata, gauprocess
 from mol_conversion import MemoryConverter
 from config_loader import (apply_logging_config, has_data, init_logging,
                            load_config, log_header, needs_compute,
-                           same_level_as_bank)
+                           same_method_as_bank)
 
 LOG_PATTERN = re.compile(r"suppl_(\d+)\.log$")
 
@@ -85,7 +85,7 @@ def get_method_data(method_db, sb, candidate_indices, log, method_key):
         log.info("  %s: has_data, loaded %d energies, %d structure paths",
                  method_key, len(energy_map), len(xyz_map))
 
-    elif sb is not None and same_level_as_bank(method_db, sb):
+    elif sb is not None and same_method_as_bank(method_db, sb):
         # Method has the same computational level as structure_bank —
         # use bank properties and structures directly.
         sb_props = pd.read_parquet(sb["properties"],
