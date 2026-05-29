@@ -24,7 +24,8 @@ from rdkit.Chem import rdMolAlign
 from gjftools import gjfdata, gauprocess
 from mol_conversion import MemoryConverter
 from config_loader import (apply_logging_config, has_data, init_logging,
-                           log_header, load_config, needs_compute)
+                           load_config, log_header, needs_compute,
+                           same_level_as_bank)
 
 LOG_PATTERN = re.compile(r"suppl_(\d+)\.log$")
 
@@ -56,11 +57,14 @@ def read_structure(xyz_path: str, charge: int):
         return mol
 
 
-def get_method_data(method_db, candidate_indices, log, method_key):
+def get_method_data(method_db, sb, candidate_indices, log, method_key):
     """Pre-load data for a method.
 
+    Falls back to structure_bank properties/XYZ when the method's
+    computational level matches the bank's (no separate data needed).
+
     Returns:
-        xyz_map: {index: xyz_path} (for has_data) or None
+        xyz_map: {index: xyz_path}
         energy_map: {index: energy}
         charge: int
         log_index: {index: log_path} (for needs_compute) or None
@@ -81,7 +85,19 @@ def get_method_data(method_db, candidate_indices, log, method_key):
         log.info("  %s: has_data, loaded %d energies, %d structure paths",
                  method_key, len(energy_map), len(xyz_map))
 
-    if needs_compute(method_db):
+    elif sb is not None and same_level_as_bank(method_db, sb):
+        # Method has the same computational level as structure_bank —
+        # use bank properties and structures directly.
+        sb_props = pd.read_parquet(sb["properties"],
+                                   columns=[sb["index_col"], sb["target_col"]])
+        energy_map = dict(zip(sb_props[sb["index_col"]], sb_props[sb["target_col"]]))
+        xyz_pattern = str(Path(sb["structure_root"]) / sb["structure_pattern"])
+        xyz_map = {idx: str(Path(xyz_pattern.format(index=idx)))
+                   for idx in candidate_indices}
+        log.info("  %s: level matches structure_bank, using bank data (%d energies)",
+                 method_key, len(energy_map))
+
+    if needs_compute(method_db, sb):
         outputs_dir = Path("supplement") / "outputs" / method_key
         if outputs_dir.exists():
             log_index = build_log_index(outputs_dir)
@@ -133,9 +149,9 @@ def main():
 
     # Pre-load method data
     m1_xyz_map, m1_energy_map, m1_charge, m1_log_index = \
-        get_method_data(m1, candidate_indices, log, "method1")
+        get_method_data(m1, sb, candidate_indices, log, "method1")
     m2_xyz_map, m2_energy_map, m2_charge, m2_log_index = \
-        get_method_data(m2, candidate_indices, log, "method2")
+        get_method_data(m2, sb, candidate_indices, log, "method2")
 
     m1_idx_col = tc["method1_index"]
     m2_idx_col = tc["method2_index"]
@@ -169,7 +185,7 @@ def main():
                     if energies[method_key] is None:
                         log.warning("  idx=%d: %s energy not found in properties", idx, method_key)
 
-                elif needs_compute(method_db):
+                elif needs_compute(method_db, sb):
                     # Extract from Gaussian log
                     log_path = log_idx.get(idx) if log_idx else None
                     if log_path is None:

@@ -2,6 +2,7 @@
 
 import json
 import logging
+import re
 import sys
 from pathlib import Path
 
@@ -73,35 +74,41 @@ def log_header(log: logging.Logger, step: str, config_path: str):
     log.info(line)
 
 
+def _normalize_level(label: str) -> str:
+    """Normalize a computational level label for comparison.
+
+    Strips non-alphanumeric characters and lowercases.
+    "M062X/cc-pVDZ" and "m062x_cc-pvdz" both normalize to "m062xccpvdz".
+    """
+    return re.sub(r"[^a-z0-9]", "", label.lower())
+
+
 def has_data(db: dict) -> bool:
     """Return True if this method has pre-computed data (identifiers file exists)."""
     return db.get("identifiers") is not None
 
 
-def same_source_as_bank(db: dict, sb: dict) -> bool:
-    """Return True if this method's data comes from the same source as structure_bank.
+def same_level_as_bank(db: dict, sb: dict) -> bool:
+    """Return True if this method's computational level matches structure_bank's.
 
-    When True, the method already has properties for all structure_bank molecules,
-    so no Gaussian computation is needed for supplement candidates.
+    Comparison is done after normalizing (lowercase, strip non-alphanumeric),
+    so "M062X/cc-pVDZ" and "m062x_cc-pvdz" are considered equal.
     """
-    return (
-        has_data(db)
-        and db.get("identifiers") is not None
-        and sb.get("identifiers") is not None
-        and db["identifiers"] == sb["identifiers"]
-    )
+    if "level" not in db or "level" not in sb:
+        return False
+    return _normalize_level(db["level"]) == _normalize_level(sb["level"])
 
 
 def needs_compute(db: dict, sb: dict | None = None) -> bool:
     """Return True if this method needs Gaussian computation for supplement.
 
-    A method needs computation if it has a model_file AND does not already
-    have data from the same source as structure_bank (which would cover all
-    structure_bank molecules).
+    A method needs computation if it has a model_file AND its computational
+    level differs from structure_bank's level (otherwise bank properties can
+    be used directly).
     """
     if db.get("model_file") is None:
         return False
-    if sb is not None and same_source_as_bank(db, sb):
+    if sb is not None and same_level_as_bank(db, sb):
         return False
     return True
 
@@ -142,7 +149,7 @@ def _validate(cfg: dict):
 
     # --- structure_bank ---
     sb = cfg["structure_bank"]
-    for field in ("identifiers", "properties", "index_col", "inchi_col",
+    for field in ("level", "identifiers", "properties", "index_col", "inchi_col",
                    "target_col", "structure_root", "structure_pattern",
                    "charge", "gcn0_index"):
         if field not in sb:
@@ -152,7 +159,7 @@ def _validate(cfg: dict):
     has_any = False
     for db_key in ("method1", "method2"):
         db = cfg["databases"].get(db_key, {})
-        for field in ("name", "index_col", "inchi_col", "target_col", "charge"):
+        for field in ("name", "level", "index_col", "inchi_col", "target_col", "charge"):
             if field not in db:
                 raise ValueError(f"databases.{db_key} missing required field: {field}")
         # identifiers/properties can be null (no pre-computed data)
@@ -163,7 +170,7 @@ def _validate(cfg: dict):
                 if field not in db or db[field] is None:
                     raise ValueError(
                         f"databases.{db_key}.{field} required when identifiers is set")
-        if has_data(db) or needs_compute(db):
+        if has_data(db) or needs_compute(db, sb):
             has_any = True
         # label defaults to name
         db.setdefault("label", db["name"])
