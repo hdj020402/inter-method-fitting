@@ -188,6 +188,23 @@ def _validate(cfg: dict):
             "At least one method must have identifiers (pre-computed data) "
             "or model_file (needs computation)")
 
+    # --- duplicate label check (labels are used for directory naming) ---
+    label1 = databases["method1"]["label"]
+    label2 = databases["method2"]["label"]
+    if label1 == label2:
+        msg = (
+            "Duplicate method labels: method1.label=%r and method2.label=%r "
+            "are identical. Each method must have a unique label to avoid "
+            "directory naming conflicts. Please change one of the labels."
+            % (label1, label2)
+        )
+        log = logging.getLogger("pipeline")
+        if log.handlers:
+            log.error(msg)
+        else:
+            print(f"ERROR: {msg}", file=sys.stderr)
+        sys.exit(1)
+
     # --- fitting ---
     tc = cfg["fitting"].get("target_columns", {})
     for col in ("method1_target", "method2_target",
