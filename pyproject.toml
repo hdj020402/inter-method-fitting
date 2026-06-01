@@ -1,0 +1,45 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "inter-method-fitting"
+version = "0.1.0"
+description = "MLR-based inter-method fitting for computational chemistry — correct and predict energy differences between QM methods"
+readme = "README.md"
+license = {text = "MIT"}
+requires-python = ">=3.10"
+authors = [
+    {name = "hdj"},
+]
+keywords = [
+    "computational-chemistry",
+    "quantum-chemistry",
+    "multi-linear-regression",
+    "method-fitting",
+    "density-functional-theory",
+]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Scientific/Engineering :: Chemistry",
+]
+
+dependencies = [
+    "numpy>=1.24",
+    "pandas>=2.0",
+    "pyarrow>=10.0",
+    "pyyaml>=6.0",
+    "rdkit",
+    "tqdm>=4.64",
+    "mlr @ git+https://github.com/hdj020402/mlr.git",
+    "mol-conversion @ git+https://github.com/hdj020402/mol-conversion.git",
+]
+
+# gjftools is a local package (not published); install from local path:
+#   pip install /path/to/gjftools/
