@@ -83,7 +83,8 @@ def fitting(cfg, feat, direction: str, feature_path: str, target_db: pd.DataFram
                 )
 
             model = MLR(method="ols")
-            metrics = model.fit(ds, metrics=["MAE", "R2", "RMSE"])
+            model.fit(ds)
+            metrics = model.evaluate(ds, metrics=["MAE", "R2", "RMSE"])
             model.save(str(out_dir / "fitting.json"), extra_info=metrics)
             model.save_predictions(ds, str(out_dir / "prediction.parquet"))
             n = len(index_filter)

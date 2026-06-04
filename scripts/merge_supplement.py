@@ -65,7 +65,16 @@ def main():
         log.warning("No rows with status=ok. Nothing to merge.")
         return
 
-    # 2. Determine target column structure from existing or fallback
+    # 2. Deduplicate by InChI — same molecule may have multiple conformers
+    #    selected for different GCN0 types. Keep the one with lowest rmsd_opt.
+    n_before = len(supp_df)
+    supp_df = supp_df.loc[
+        supp_df.groupby("inchi")["rmsd_opt"].idxmin()
+    ].reset_index(drop=True)
+    log.info("InChI dedup: %d → %d (removed %d duplicates)",
+             n_before, len(supp_df), n_before - len(supp_df))
+
+    # 3. Determine target column structure from existing or fallback
     m1_idx_col = tc["method1_index"]
     m2_idx_col = tc["method2_index"]
     m1_target = tc["method1_target"]
@@ -89,7 +98,7 @@ def main():
                        col, list(supp_df.columns))
             return
 
-    # 3. Build supplement features and targets
+    # 4. Build supplement features and targets
     feature_columns = atom_list + gcn0_list
     supp_dir = Path("supplement")
     supp_dir.mkdir(parents=True, exist_ok=True)
@@ -140,7 +149,7 @@ def main():
     log.info("Saved supplement/feature_supp.parquet")
     log.info("Saved supplement/target_supp.parquet")
 
-    # 4. Merge with existing data → _merged files
+    # 5. Merge with existing data → _merged files
     for basename in ["feature", "target"]:
         existing_path = Path(f"{basename}.parquet")
         supp_path = supp_dir / f"{basename}_supp.parquet"

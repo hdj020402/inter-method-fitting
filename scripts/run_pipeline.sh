@@ -34,6 +34,23 @@ echo "=== Step 4: Summary ==="
 echo "=== Step 5: Coverage analysis ==="
 (cd "$DIR" && python ../../scripts/analyze_coverage.py --config "$CONFIG")
 
+# ---------------------------------------------------------------------------
+# Supplement iteration: repeat Steps 6-12 until coverage is sufficient.
+# (find_candidates.py automatically excludes previously tried indices.)
+#
+#   Step 6:  Find supplement candidates
+#   Step 7:  EXTERNAL — Submit Gaussian jobs
+#   Step 8:  Filter optimized structures
+#   Step 9:  Merge supplement data
+#   Step 10: Coverage of merged data
+#   Step 11: Re-fit with supplement
+#   Step 12: Summary
+#
+# After Step 12, check the coverage report:
+#   - If coverage is sufficient → done.
+#   - If coverage is still insufficient → go back to Step 6.
+# ---------------------------------------------------------------------------
+
 echo "=== Step 6: Find supplement candidates ==="
 (cd "$DIR" && python ../../scripts/find_candidates.py --config "$CONFIG")
 
@@ -60,9 +77,11 @@ echo "=== Step 11: Re-fit with supplement ==="
 echo "=== Step 12: Final summary ==="
 (cd "$DIR" && python ../../scripts/summary.py --config "$CONFIG")
 
-echo ""
-echo "If coverage is still insufficient, repeat Steps 6-12."
-echo "(find_candidates.py automatically excludes previously tried indices.)"
+# =======================================================================
+# If coverage is still insufficient after Step 12, repeat Steps 6-12.
+# (find_candidates.py automatically excludes previously tried indices.)
+# Break condition: no more candidates, or coverage meets the threshold.
+# =======================================================================
 
 # ============================================================================
 # Scenario B/C: One or both methods need computation (no pre-computed data)
